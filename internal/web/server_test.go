@@ -343,6 +343,21 @@ func TestWorlds(t *testing.T) {
 	}
 }
 
+func TestPlayWorldStartsStoppedServer(t *testing.T) {
+	e := setup(t, true)
+	e.login(t)
+	e.req(t, "POST", "/api/worlds", map[string]string{"name": "other"})
+	if e.life.running {
+		t.Fatal("precondition: server should be stopped")
+	}
+	if code, out := e.req(t, "POST", "/api/worlds/other/select", nil); code != 200 || out["running"] != true {
+		t.Fatal(code, out)
+	}
+	if !e.life.running || e.mc.CurrentWorld() != "other" {
+		t.Fatal("server not started on the selected world", e.life.calls, e.mc.CurrentWorld())
+	}
+}
+
 func TestNetworkApplyIsProvisionalAndPSKNotLogged(t *testing.T) {
 	e := setup(t, true)
 	e.login(t)

@@ -162,7 +162,17 @@ func (s *Server) selectWorld(w http.ResponseWriter, r *http.Request) error {
 	}
 	ctx, cancel := longCtx(r)
 	defer cancel()
-	return okOr(w, userErr(s.MC.SelectWorld(ctx, name)))
+	// "Play this world": switch (restarting if it was running), then make
+	// sure the server is actually up, even if it had been stopped.
+	if err := s.MC.SelectWorld(ctx, name); err != nil {
+		return userErr(err)
+	}
+	if !s.MC.Status(ctx).Running {
+		if err := s.MC.Start(ctx); err != nil {
+			return userErr(fmt.Errorf("world selected, but the server did not start: %w", err))
+		}
+	}
+	return ok(w, s.MC.Status(ctx))
 }
 
 func (s *Server) deleteWorld(w http.ResponseWriter, r *http.Request) error {

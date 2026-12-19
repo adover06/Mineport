@@ -571,8 +571,8 @@ async function renderWorlds(main) {
       const backupsRow = h("tr", { hidden: true }, h("td", { colspan: "4" }));
       const play = !w.current ? h("button", { class: "primary", text: "Play this world" }) : null;
       if (play) play.onclick = async () => {
-        if (!(await ask({ title: `Switch to “${w.name}”?`, body: "If the server is running it restarts, and anyone playing is disconnected. The current world is saved first.", confirm: "Switch world" }))) return;
-        await run(play, "Switching…", () => api("POST", `/api/worlds/${w.name}/select`), `Now playing ${w.name}`);
+        if (!(await ask({ title: `Switch to “${w.name}”?`, body: "The server restarts on this world (or starts, if it was stopped). Anyone playing is disconnected; the current world is saved first.", confirm: "Play this world" }))) return;
+        await run(play, "Starting…", () => api("POST", `/api/worlds/${w.name}/select`), `Now playing ${w.name}. Players can join in a few seconds.`);
         draw();
       };
       const backup = h("button", { text: "Back up now" });
