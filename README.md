@@ -1,2 +1,39 @@
-# Mineport
-java edition appliance made to be highly portable
+# Mineport / CraftBox
+
+A headless, portable Minecraft Java Edition appliance for an Intel NUC:
+a dedicated server, a web dashboard, and network control that switches the
+Wi-Fi between access point and client modes without locking you out.
+
+See [docs/architecture.md](docs/architecture.md) for the design and privilege
+boundary, and [docs/hardware.md](docs/hardware.md) for the target hardware survey.
+
+## Status
+
+| Phase | State |
+|---|---|
+| 1. Hardware survey | done |
+| 2. Architecture | done |
+| 3. Read-only status/discovery | done (`craftboxctl status`) |
+| 4. Network state machine, mocks, dry-run | done (`craftboxctl net plan`) |
+| 5. NetworkManager backend + migration | next |
+| 6–10. Minecraft, web UI, installer, review, docs | planned |
+
+## Development
+
+```sh
+make test      # unit tests (no network changes, runs on macOS or Linux)
+make race      # tests with the race detector
+make vet       # vet for host and linux/amd64
+make linux     # static binaries in dist/linux-amd64/
+```
+
+## Try it on the NUC (read-only)
+
+```sh
+craftboxctl status                                  # host + interfaces
+craftboxctl net plan -to ROADTRIP                   # what switching to AP would do
+craftboxctl net plan -to CLIENT -ssid "Home WiFi" -ask-psk
+```
+
+`net plan` is always a dry run: it reads interface state and prints the steps;
+it cannot change networking.
