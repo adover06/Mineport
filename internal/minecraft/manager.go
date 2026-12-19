@@ -786,3 +786,22 @@ func (m *Manager) DeleteWorld(ctx context.Context, name string) error {
 	m.log().Info("minecraft world deleted", "world", name)
 	return os.RemoveAll(d)
 }
+
+// RCONConsole returns a Console factory that reads rcon.port and
+// rcon.password from server.properties and connects over loopback.
+func RCONConsole(dir string, dial func(ctx context.Context, addr, pw string) (Console, error)) func(context.Context) (Console, error) {
+	return func(ctx context.Context) (Console, error) {
+		p, err := LoadProperties(filepath.Join(dir, "server.properties"))
+		if err != nil {
+			return nil, err
+		}
+		if p.Get("enable-rcon") != "true" || p.Get("rcon.password") == "" {
+			return nil, errors.New("RCON is not enabled in server.properties")
+		}
+		port := p.Get("rcon.port")
+		if port == "" {
+			port = "25575"
+		}
+		return dial(ctx, "127.0.0.1:"+port, p.Get("rcon.password"))
+	}
+}

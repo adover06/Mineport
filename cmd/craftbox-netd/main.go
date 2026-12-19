@@ -16,6 +16,7 @@ import (
 	"syscall"
 
 	"github.com/adover06/mineport/internal/config"
+	"github.com/adover06/mineport/internal/container"
 	"github.com/adover06/mineport/internal/execx"
 	"github.com/adover06/mineport/internal/firewall"
 	"github.com/adover06/mineport/internal/netapi"
@@ -29,7 +30,10 @@ var version = "dev"
 type daemon struct {
 	ctl, plan *netctl.Controller
 	be        *nm.Backend
+	mc        netapi.Container
 }
+
+func (d *daemon) Minecraft() netapi.Container { return d.mc }
 
 func (d *daemon) Controller() *netctl.Controller { return d.ctl }
 func (d *daemon) Planner() *netctl.Controller    { return d.plan }
@@ -160,7 +164,8 @@ func run(log *slog.Logger, cfgPath, secPath, sock, group string, dryRun, noRecov
 		return err
 	}
 	log.Info("listening", "socket", sock)
-	return netapi.Serve(ctx, l, &daemon{ctl: ctl, plan: plan, be: be}, log)
+	return netapi.Serve(ctx, l, &daemon{ctl: ctl, plan: plan, be: be,
+		mc: container.Compose{Run: runner, ComposeFile: cfg.Minecraft.ComposeFile}}, log)
 }
 
 func webPort(listen string) int {

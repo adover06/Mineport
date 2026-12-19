@@ -1,0 +1,21 @@
+# CraftBox Minecraft server — installed as /srv/craftbox/compose.yaml.
+#
+# Host networking: the CraftBox nftables policy (not Docker's own NAT rules)
+# decides who can reach 25565. RCON (25575) is never opened by the firewall,
+# so only processes on the NUC can use it.
+#
+# All world/config data lives in ./minecraft next to this file; copy that
+# directory (plus this file and minecraft.env) to move the server elsewhere.
+name: craftbox
+services:
+  minecraft:
+    image: ${MC_IMAGE:-itzg/minecraft-server:latest}
+    container_name: craftbox-minecraft
+    network_mode: host
+    restart: unless-stopped
+    stop_grace_period: 90s
+    tty: true
+    stdin_open: true
+    env_file: minecraft.env
+    volumes:
+      - ./minecraft:/data

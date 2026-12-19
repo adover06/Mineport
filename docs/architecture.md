@@ -20,8 +20,8 @@ console and safe, self-recovering network control.
 
 | Binary | Runs as | Responsibility |
 |---|---|---|
-| `craftboxd` | `craftbox` (member of `docker`) | HTTP API + embedded UI, auth, Minecraft lifecycle via Compose/RCON, world backups |
-| `craftbox-netd` | root | Network state machine, NetworkManager, firewall, power actions |
+| `craftboxd` | `craftbox` (**not** in `docker`, which would be root-equivalent) | HTTP API + embedded UI, auth, Minecraft lifecycle via Compose/RCON, world backups |
+| `craftbox-netd` | root | Privileged helper: network state machine, NetworkManager, firewall, Minecraft container start/stop/state, power actions |
 | `craftboxctl` | admin over SSH | Status, dry-run planning, manual recovery |
 
 ## Privilege boundary
@@ -39,6 +39,7 @@ only ask `craftbox-netd` for one of these operations, as typed JSON:
 | `set_ap` | SSID, PSK |
 | `fallback` | – |
 | `power` | action ∈ {reboot, shutdown, restart-craftbox} |
+| `mc_start` / `mc_stop` / `mc_restart` / `mc_state` | – (fixed `docker compose` invocations) |
 
 netd executes binaries by absolute path through `execx.Runner`
 (`exec.CommandContext`, no `sh -c`, minimal environment). Secrets are passed

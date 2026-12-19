@@ -17,6 +17,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/adover06/mineport/internal/container"
 	"github.com/adover06/mineport/internal/netctl"
 	"github.com/adover06/mineport/internal/nm"
 	"github.com/adover06/mineport/internal/validate"
@@ -34,6 +35,12 @@ const (
 	OpConfirm  Op = "confirm"
 	OpForget   Op = "forget"
 	OpFallback Op = "fallback"
+
+	// Minecraft container lifecycle (fixed docker compose invocations).
+	OpMCStart   Op = "mc_start"
+	OpMCStop    Op = "mc_stop"
+	OpMCRestart Op = "mc_restart"
+	OpMCState   Op = "mc_state"
 )
 
 type Request struct {
@@ -52,11 +59,12 @@ type StatusInfo struct {
 }
 
 type Response struct {
-	OK     bool            `json:"ok"`
-	Error  string          `json:"error,omitempty"`
-	Status *StatusInfo     `json:"status,omitempty"`
-	Scan   []nm.ScanResult `json:"scan,omitempty"`
-	Result *netctl.Result  `json:"result,omitempty"`
+	OK     bool             `json:"ok"`
+	Error  string           `json:"error,omitempty"`
+	Status *StatusInfo      `json:"status,omitempty"`
+	Scan   []nm.ScanResult  `json:"scan,omitempty"`
+	Result *netctl.Result   `json:"result,omitempty"`
+	MC     *container.State `json:"mc,omitempty"`
 }
 
 // Handler is what the server needs from netd.
@@ -65,6 +73,15 @@ type Handler interface {
 	Planner() *netctl.Controller // dry-run controller on the same backend
 	Scan(ctx context.Context) ([]nm.ScanResult, error)
 	Forget(ctx context.Context, ssid string) error
+	Minecraft() Container
+}
+
+// Container is the Minecraft container lifecycle.
+type Container interface {
+	Start(ctx context.Context) error
+	Stop(ctx context.Context) error
+	Restart(ctx context.Context) error
+	State(ctx context.Context) (container.State, error)
 }
 
 const maxRequest = 4096
@@ -143,8 +160,60 @@ func dispatch(ctx context.Context, h Handler, req Request) Response {
 			return Response{Error: err.Error()}
 		}
 		return Response{OK: true}
+	case OpMCStart, OpMCStop, OpMCRestart, OpMCState:
+		return mcOp(ctx, h.Minecraft(), req.Op)
 	}
 	return Response{Error: fmt.Sprintf("unknown operation %q", req.Op)}
+}
+
+func mcOp(ctx context.Context, c Container, op Op) Response {
+	if c == nil {
+		return Response{Error: "Minecraft is not configured"}
+	}
+	var err error
+	switch op {
+	case OpMCStart:
+		err = c.Start(ctx)
+	case OpMCStop:
+		err = c.Stop(ctx)
+	case OpMCRestart:
+		err = c.Restart(ctx)
+	}
+	if err != nil {
+		return Response{Error: err.Error()}
+	}
+	st, err := c.State(ctx)
+	if err != nil {
+		return Response{Error: err.Error()}
+	}
+	return Response{OK: true, MC: &st}
+}
+
+// MinecraftClient implements minecraft.Lifecycle over the helper socket.
+type MinecraftClient struct{ Client Client }
+
+func (m MinecraftClient) call(ctx context.Context, op Op) (container.State, error) {
+	r, err := m.Client.Do(ctx, Request{Op: op})
+	if err != nil {
+		return container.State{}, err
+	}
+	if r.MC == nil {
+		return container.State{}, errors.New("helper returned no container state")
+	}
+	return *r.MC, nil
+}
+
+func (m MinecraftClient) Start(ctx context.Context) error {
+	_, err := m.call(ctx, OpMCStart)
+	return err
+}
+func (m MinecraftClient) Stop(ctx context.Context) error { _, err := m.call(ctx, OpMCStop); return err }
+func (m MinecraftClient) Restart(ctx context.Context) error {
+	_, err := m.call(ctx, OpMCRestart)
+	return err
+}
+func (m MinecraftClient) State(ctx context.Context) (container.State, error) {
+	return m.call(ctx, OpMCState)
 }
 
 func resultResp(res netctl.Result, err error) Response {

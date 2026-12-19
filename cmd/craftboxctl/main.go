@@ -23,7 +23,8 @@ func usage(w io.Writer) {
 Usage:
   craftboxctl status [-json] [-config PATH]   show host and network status (read-only)
   craftboxctl config check [-config PATH]     validate the configuration file
-  craftboxctl net plan -to MODE [...]          print the steps a mode change would take (dry-run)
+  craftboxctl net ...                         network mode control (see 'craftboxctl net')
+  craftboxctl mc ...                          Minecraft server, worlds, backups (see 'craftboxctl mc')
   craftboxctl version
 `, version)
 }
@@ -41,6 +42,8 @@ func main() {
 		err = cmdConfig(os.Args[2:])
 	case "net":
 		err = cmdNet(os.Args[2:])
+	case "mc":
+		err = cmdMC(os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	case "-h", "--help", "help":

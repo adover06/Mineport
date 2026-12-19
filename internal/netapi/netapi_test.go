@@ -11,6 +11,7 @@ import (
 
 	"log/slog"
 
+	"github.com/adover06/mineport/internal/container"
 	"github.com/adover06/mineport/internal/netctl"
 	"github.com/adover06/mineport/internal/netctl/netctltest"
 	"github.com/adover06/mineport/internal/nm"
@@ -19,6 +20,7 @@ import (
 type handler struct {
 	ctl, plan *netctl.Controller
 	forgot    string
+	mc        fakeMC
 }
 
 func (h *handler) Controller() *netctl.Controller { return h.ctl }
@@ -27,6 +29,32 @@ func (h *handler) Scan(context.Context) ([]nm.ScanResult, error) {
 	return []nm.ScanResult{{SSID: "Airbnb", Signal: 80}}, nil
 }
 func (h *handler) Forget(_ context.Context, s string) error { h.forgot = s; return nil }
+func (h *handler) Minecraft() Container                     { return &h.mc }
+
+type fakeMC struct{ running bool }
+
+func (f *fakeMC) Start(context.Context) error   { f.running = true; return nil }
+func (f *fakeMC) Stop(context.Context) error    { f.running = false; return nil }
+func (f *fakeMC) Restart(context.Context) error { f.running = true; return nil }
+func (f *fakeMC) State(context.Context) (container.State, error) {
+	return container.State{Exists: true, Running: f.running}, nil
+}
+
+func TestMinecraftOverSocket(t *testing.T) {
+	c, _, h := setup(t)
+	mc := MinecraftClient{Client: c}
+	ctx := context.Background()
+	if err := mc.Start(ctx); err != nil || !h.mc.running {
+		t.Fatal(err)
+	}
+	st, err := mc.State(ctx)
+	if err != nil || !st.Running {
+		t.Fatal(st, err)
+	}
+	if err := mc.Stop(ctx); err != nil || h.mc.running {
+		t.Fatal(err)
+	}
+}
 
 func setup(t *testing.T) (Client, *netctltest.Fake, *handler) {
 	t.Helper()
