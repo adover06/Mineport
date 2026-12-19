@@ -215,6 +215,24 @@ func (m *Manager) Restart(ctx context.Context) error {
 	return m.Life.Start(ctx)
 }
 
+// WaitReady polls until the server answers on its console (it has finished
+// loading the world and accepts players), the container stops, or max
+// elapses. It returns the last status seen.
+func (m *Manager) WaitReady(ctx context.Context, max time.Duration) Status {
+	deadline := time.Now().Add(max)
+	for {
+		st := m.Status(ctx)
+		if st.Ready || !st.Running || time.Now().After(deadline) || ctx.Err() != nil {
+			return st
+		}
+		select {
+		case <-ctx.Done():
+			return st
+		case <-time.After(time.Second):
+		}
+	}
+}
+
 func (m *Manager) running(ctx context.Context) bool {
 	s, err := m.Life.State(ctx)
 	return err == nil && s.Running

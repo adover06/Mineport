@@ -105,6 +105,11 @@ function ask({ title, body, confirm, danger, typeToConfirm }) {
   });
 }
 
+// readyMsg turns a start/restart/switch result into a truthful toast.
+const readyMsg = (prefix) => (st) => st && st.ready
+  ? `${prefix} Ready: players can join now.`
+  : `${prefix} Still loading; join when the status light turns green.`;
+
 function bytes(n) {
   if (!n) return "0 B";
   const u = ["B", "KB", "MB", "GB", "TB"];
@@ -332,7 +337,7 @@ function joinPlate(mc, net) {
     actions.append(stop);
   } else {
     const start = h("button", { class: "primary", text: "Start server" });
-    start.onclick = async () => { await run(start, "Starting…", () => api("POST", "/api/mc/start"), "Server starting"); route(); };
+    start.onclick = async () => { await run(start, "Starting… (about 20 s)", () => api("POST", "/api/mc/start"), readyMsg("Server started.")); route(); };
     actions.append(start);
   }
 
@@ -463,8 +468,8 @@ async function renderMinecraft(main) {
       return b;
     };
     fill(ctl, ...(s.running
-      ? [mk("Restart", "restart", "", "Restarting…", "Server restarted"), mk("Stop", "stop", "danger", "Stopping…", "Server stopped")]
-      : [mk("Start", "start", "primary", "Starting…", "Server starting")]));
+      ? [mk("Restart", "restart", "", "Restarting…", readyMsg("Server restarted.")), mk("Stop", "stop", "danger", "Stopping…", "Server stopped")]
+      : [mk("Start", "start", "primary", "Starting…", readyMsg("Server started."))]));
   };
   drawStatus();
   every(5000, drawStatus);
@@ -572,7 +577,7 @@ async function renderWorlds(main) {
       const play = !w.current ? h("button", { class: "primary", text: "Play this world" }) : null;
       if (play) play.onclick = async () => {
         if (!(await ask({ title: `Switch to “${w.name}”?`, body: "The server restarts on this world (or starts, if it was stopped). Anyone playing is disconnected; the current world is saved first.", confirm: "Play this world" }))) return;
-        await run(play, "Starting…", () => api("POST", `/api/worlds/${w.name}/select`), `Now playing ${w.name}. Players can join in a few seconds.`);
+        await run(play, "Loading world…", () => api("POST", `/api/worlds/${w.name}/select`), readyMsg(`Now playing ${w.name}.`));
         draw();
       };
       const backup = h("button", { text: "Back up now" });

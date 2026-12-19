@@ -39,22 +39,33 @@ func (c Compose) cmd(args ...string) execx.Cmd {
 	return execx.Cmd{Path: DockerPath, Args: append(base, args...)}
 }
 
-func (c Compose) stopSecs() string {
-	t := c.StopTimeout
-	if t == 0 {
-		t = 90 * time.Second
+func (c Compose) stopTimeout() time.Duration {
+	if c.StopTimeout == 0 {
+		return 90 * time.Second
 	}
-	return fmt.Sprint(int(t.Seconds()))
+	return c.StopTimeout
 }
 
+func (c Compose) stopSecs() string { return fmt.Sprint(int(c.stopTimeout().Seconds())) }
+
+// StartTimeout bounds `docker compose up -d` (creating/starting the container,
+// not Minecraft finishing its world load).
+const StartTimeout = 2 * time.Minute
+
 func (c Compose) Start(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, StartTimeout)
+	defer cancel()
 	_, err := c.Run.Run(ctx, c.cmd("up", "-d", "--no-build", "--pull", "never", Service))
 	return err
 }
 
 // Stop asks the server to shut down gracefully; the image traps SIGTERM
 // and runs the Minecraft "stop" command, which saves all worlds.
+// The command gets the full grace period plus a margin; without an explicit
+// deadline the runner's 30 s default would kill it mid-save.
 func (c Compose) Stop(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, c.stopTimeout()+30*time.Second)
+	defer cancel()
 	_, err := c.Run.Run(ctx, c.cmd("stop", "-t", c.stopSecs(), Service))
 	return err
 }

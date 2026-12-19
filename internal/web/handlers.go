@@ -46,8 +46,15 @@ func (s *Server) mcAction(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return userErr(err)
 	}
+	if r.PathValue("action") != "stop" {
+		return ok(w, s.MC.WaitReady(ctx, readyWait))
+	}
 	return ok(w, s.MC.Status(ctx))
 }
+
+// readyWait is how long start/restart/world-switch requests wait for
+// Minecraft to finish loading, so the UI can say "join now" truthfully.
+var readyWait = 90 * time.Second
 
 func (s *Server) mcLogs(w http.ResponseWriter, r *http.Request) error {
 	n := 200
@@ -172,7 +179,7 @@ func (s *Server) selectWorld(w http.ResponseWriter, r *http.Request) error {
 			return userErr(fmt.Errorf("world selected, but the server did not start: %w", err))
 		}
 	}
-	return ok(w, s.MC.Status(ctx))
+	return ok(w, s.MC.WaitReady(ctx, readyWait))
 }
 
 func (s *Server) deleteWorld(w http.ResponseWriter, r *http.Request) error {
