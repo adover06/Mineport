@@ -22,7 +22,7 @@ func TestSSID(t *testing.T) {
 
 func TestPSK(t *testing.T) {
 	good := []string{"password", "12345678", strings.Repeat("a", 63), strings.Repeat("aF0", 21) + "a", "with space and !@#$%"}
-	bad := []string{"", "short", strings.Repeat("a", 64) + "g", strings.Repeat("a", 65), "new\nline12", "ünïcödé123", "tab\tpassword"}
+	bad := []string{"", "short", strings.Repeat("a", 64) + "g", strings.Repeat("a", 65), "new\nline12", "ünïcödé123", "tab\tpassword", " leading1", "trailing1 "}
 	for _, p := range good {
 		if err := PSK(p); err != nil {
 			t.Errorf("PSK(len %d) = %v, want ok", len(p), err)

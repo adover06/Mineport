@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -106,11 +107,32 @@ func (n nmcli) upsert(ctx context.Context, exists bool, name string, addArgs []s
 }
 
 // setPSK stores a Wi-Fi password in a profile without putting it on the
-// command line: nmcli's editor reads commands from stdin.
+// command line: nmcli's editor reads commands from stdin. The stored value
+// is read back and compared, because the editor normalises some input.
 func (n nmcli) setPSK(ctx context.Context, name, psk string) error {
 	script := fmt.Sprintf("set wifi-sec.psk %s\nsave persistent\nquit\n", psk)
-	_, err := n.runStdin(ctx, []byte(script), "connection", "edit", "id", name)
-	return err
+	if _, err := n.runStdin(ctx, []byte(script), "connection", "edit", "id", name); err != nil {
+		return err
+	}
+	out, err := n.run(ctx, "-s", "-t", "-f", "802-11-wireless-security.psk", "connection", "show", "id", name)
+	if err != nil {
+		return err
+	}
+	if unescapeTerse(parseFields(out)["802-11-wireless-security.psk"]) != psk {
+		return errors.New("NetworkManager did not store the password as given")
+	}
+	return nil
+}
+
+func unescapeTerse(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+		}
+		b.WriteByte(s[i])
+	}
+	return b.String()
 }
 
 type deviceInfo struct {

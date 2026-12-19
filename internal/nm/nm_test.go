@@ -16,6 +16,20 @@ const nm = NmcliPath + " "
 func newBackend() (*Backend, *execx.Fake) {
 	f := &execx.Fake{}
 	f.On(nm+"-t -f NAME connection show", "craftbox-eth\nnetplan-wlp1s0-Home\n", nil)
+	// Emulate NetworkManager storing the PSK set via the editor.
+	stored := map[string]string{}
+	f.Fallback = func(c execx.Cmd) (string, error) {
+		a := strings.Join(c.Args, " ")
+		name := c.Args[len(c.Args)-1]
+		if strings.HasPrefix(a, "connection edit id ") {
+			line, _, _ := strings.Cut(string(c.Stdin), "\n")
+			stored[name] = strings.TrimPrefix(line, "set wifi-sec.psk ")
+		}
+		if strings.HasPrefix(a, "-s -t -f 802-11-wireless-security.psk") {
+			return "802-11-wireless-security.psk:" + strings.ReplaceAll(stored[name], `\`, `\\`) + "\n", nil
+		}
+		return "", nil
+	}
 	b := &Backend{
 		Run:      f,
 		Firewall: &firewall.Firewall{Run: f},
@@ -225,5 +239,20 @@ func TestReadOnlyClassifier(t *testing.T) {
 		if ReadOnly(c) {
 			t.Errorf("%v must not be read-only", c.Args)
 		}
+	}
+}
+
+func TestUnescapeTerse(t *testing.T) {
+	if got := unescapeTerse(`qu"ote$and\\back\:x`); got != `qu"ote$and\back:x` {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestSetPSKDetectsMismatch(t *testing.T) {
+	b, f := newBackend()
+	f.On(nm+"-s -t -f 802-11-wireless-security.psk", "802-11-wireless-security.psk:somethingelse\n", nil)
+	err := b.StartAP(context.Background(), netctl.APSpec{SSID: "CraftBox", PSK: "supersecretpw", Address: "10.42.1.1/24"})
+	if err == nil || !strings.Contains(err.Error(), "did not store") {
+		t.Fatalf("got %v", err)
 	}
 }

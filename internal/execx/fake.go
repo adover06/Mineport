@@ -12,6 +12,8 @@ type Fake struct {
 	mu        sync.Mutex
 	Calls     []Cmd
 	responses map[string]fakeResp
+	// Fallback handles commands that match no registered prefix.
+	Fallback func(c Cmd) (stdout string, err error)
 }
 
 type fakeResp struct {
@@ -39,6 +41,10 @@ func (f *Fake) Run(_ context.Context, c Cmd) (Result, error) {
 		if strings.HasPrefix(line, p) && len(p) > bestLen {
 			best, bestLen = r, len(p)
 		}
+	}
+	if bestLen < 0 && f.Fallback != nil {
+		out, err := f.Fallback(c)
+		return Result{Stdout: []byte(out)}, err
 	}
 	return Result{Stdout: []byte(best.out)}, best.err
 }

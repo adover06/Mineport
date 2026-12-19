@@ -50,6 +50,11 @@ func PSK(p string) error {
 			return errors.New("Wi-Fi password must contain only printable ASCII characters")
 		}
 	}
+	// NetworkManager's tooling trims surrounding spaces, which would silently
+	// store a different password; refuse instead.
+	if p[0] == ' ' || p[len(p)-1] == ' ' {
+		return errors.New("Wi-Fi password must not start or end with a space")
+	}
 	return nil
 }
 
