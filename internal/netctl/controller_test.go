@@ -502,3 +502,86 @@ func withStore(s netctl.Store) netctl.Options {
 	o.Log = slog.New(slog.NewTextHandler(bytes.NewBuffer(nil), nil))
 	return o
 }
+
+func TestRecoverMissingWifiGoesRoadtrip(t *testing.T) {
+	h := newHarness(t, netctl.ModeClient, func(o *netctl.Options) { o.AutoRoadtrip = time.Minute })
+	// Boot in the car: the home network isn't there.
+	h.fake.Set(func(f *netctltest.Fake) { f.St.Wifi.State = netctl.WifiConnecting; f.St.Wifi.Addr = "" })
+	res := h.ctl.Recover(context.Background())
+	if res.Outcome != netctl.OutcomeApplied || res.Mode != netctl.ModeRoadtrip || h.ctl.Mode() != netctl.ModeRoadtrip {
+		t.Fatalf("%+v", res)
+	}
+	h.wantWifi(netctl.WifiAP, "CraftBox")
+}
+
+func TestRecoverRoadtripFailureFallsBack(t *testing.T) {
+	h := newHarness(t, netctl.ModeClient, func(o *netctl.Options) { o.AutoRoadtrip = time.Minute })
+	h.fake.Set(func(f *netctltest.Fake) {
+		f.St.Wifi.State = netctl.WifiConnecting
+		f.St.Wifi.Addr = ""
+	})
+	// The AP can't start: Recover must still end in FALLBACK (whose own AP
+	// fails too here, but Ethernet is configured and the outcome is honest).
+	h.fake.Set(func(f *netctltest.Fake) { f.Fail["StartAP"] = errors.New("boom") })
+	res := h.ctl.Recover(context.Background())
+	if res.Mode != netctl.ModeFallback {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestRecoverWithoutAutoRoadtripKeepsOldBehaviour(t *testing.T) {
+	h := newHarness(t, netctl.ModeClient)
+	h.fake.Set(func(f *netctltest.Fake) { f.St.Wifi.State = netctl.WifiConnecting; f.St.Wifi.Addr = "" })
+	if res := h.ctl.Recover(context.Background()); res.Outcome != netctl.OutcomeFallback {
+		t.Fatalf("%+v", res)
+	}
+}
+
+func TestWatchSwitchesToRoadtripAfterLoss(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Unix(1000, 0)
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
+	h := newHarness(t, netctl.ModeClient, func(o *netctl.Options) { o.AutoRoadtrip = 3 * time.Minute; o.Now = clock })
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go h.ctl.Watch(ctx, 5*time.Millisecond)
+
+	// A short blip: lost, then back before 3 minutes. No switch.
+	h.fake.Set(func(f *netctltest.Fake) { f.St.Wifi.State = netctl.WifiConnecting; f.St.Wifi.Addr = "" })
+	time.Sleep(30 * time.Millisecond)
+	advance(2 * time.Minute)
+	time.Sleep(30 * time.Millisecond)
+	h.fake.Set(func(f *netctltest.Fake) { f.St.Wifi.State = netctl.WifiClient; f.St.Wifi.Addr = "192.168.2.20/24" })
+	time.Sleep(30 * time.Millisecond)
+	advance(5 * time.Minute)
+	time.Sleep(30 * time.Millisecond)
+	if h.ctl.Mode() != netctl.ModeClient {
+		t.Fatal("switched on a short blip")
+	}
+
+	// Gone for good: switch after 3 minutes.
+	h.fake.Set(func(f *netctltest.Fake) { f.St.Wifi.State = netctl.WifiOff; f.St.Wifi.Addr = ""; f.St.Wifi.SSID = "" })
+	time.Sleep(30 * time.Millisecond)
+	advance(time.Minute)
+	time.Sleep(30 * time.Millisecond)
+	if h.ctl.Mode() != netctl.ModeClient {
+		t.Fatal("switched too early")
+	}
+	advance(3 * time.Minute)
+	deadline := time.Now().Add(2 * time.Second)
+	for h.ctl.Mode() != netctl.ModeRoadtrip && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if h.ctl.Mode() != netctl.ModeRoadtrip {
+		t.Fatalf("mode %s, want ROADTRIP", h.ctl.Mode())
+	}
+	h.wantWifi(netctl.WifiAP, "CraftBox")
+
+	// Never switches back by itself, even if the old network returns.
+	advance(time.Hour)
+	time.Sleep(30 * time.Millisecond)
+	if h.ctl.Mode() != netctl.ModeRoadtrip {
+		t.Fatal("switched back automatically")
+	}
+}

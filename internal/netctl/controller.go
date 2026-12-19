@@ -30,6 +30,12 @@ type Options struct {
 	// RecoveryFlag: if this file exists, Recover enters FALLBACK and removes it.
 	RecoveryFlag string
 
+	// AutoRoadtrip: when the joined Wi-Fi (CLIENT/SHARE) is missing at boot,
+	// or has been gone this long while running, switch to ROADTRIP so the box
+	// stays reachable on its own network. 0 disables (boot then goes straight
+	// to FALLBACK, as before).
+	AutoRoadtrip time.Duration
+
 	DryRun bool
 	Store  Store
 	Log    *slog.Logger
@@ -569,8 +575,89 @@ func (c *Controller) Recover(ctx context.Context) Result {
 			return res
 		}
 	}
+	if mode.NeedsUpstream() && c.o.AutoRoadtrip > 0 {
+		log.Warn("saved Wi-Fi not available at startup; switching to ROADTRIP", "mode", mode)
+		if r, ok := c.autoRoadtripLocked(ctx, log, res); ok {
+			return r
+		}
+	}
 	log.Warn("committed mode not active at startup; entering FALLBACK", "mode", mode)
 	return c.recoverFallback(ctx, log, res)
+}
+
+// autoRoadtripLocked brings up CraftBox's own AP and commits ROADTRIP. The
+// caller holds c.tx. On failure nothing is committed and ok is false.
+func (c *Controller) autoRoadtripLocked(ctx context.Context, log *slog.Logger, res Result) (Result, bool) {
+	req := Request{Mode: ModeRoadtrip}
+	st, err := c.statusCtx(ctx)
+	if err != nil {
+		log.Error("auto road trip: status failed", "err", err)
+		return res, false
+	}
+	steps, ex, _, err := c.plan(req, st)
+	if err != nil {
+		log.Error("auto road trip: cannot plan", "err", err)
+		return res, false
+	}
+	if err := c.runAndVerify(ctx, log, steps, ex); err != nil {
+		log.Error("auto road trip failed", "err", err)
+		return res, false
+	}
+	c.commit(req)
+	res.To, res.Mode, res.Outcome = ModeRoadtrip, ModeRoadtrip, OutcomeApplied
+	res.Steps = describe(steps)
+	res.Warnings = append(res.Warnings, "switched to road trip mode because the saved Wi-Fi was not available")
+	log.Warn("auto road trip: now in ROADTRIP")
+	return res, true
+}
+
+// Watch runs until ctx ends. While the committed mode joins a Wi-Fi network
+// (CLIENT/SHARE) and no change is pending, it switches to ROADTRIP once the
+// network has been unreachable for AutoRoadtrip. It never switches back by
+// itself: rejoining a network is always the owner's choice.
+func (c *Controller) Watch(ctx context.Context, every time.Duration) {
+	if c.o.AutoRoadtrip <= 0 || c.o.DryRun {
+		return
+	}
+	var lostSince time.Time
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if !c.Mode().NeedsUpstream() || c.PendingTx() != nil {
+			lostSince = time.Time{}
+			continue
+		}
+		st, err := c.statusCtx(ctx)
+		if err == nil && st.Wifi.State == WifiClient && st.Wifi.Addr != "" {
+			lostSince = time.Time{}
+			continue
+		}
+		now := c.o.Now()
+		if lostSince.IsZero() {
+			lostSince = now
+			c.o.Log.Warn("joined Wi-Fi lost; will switch to road trip if it doesn't come back", "after", c.o.AutoRoadtrip)
+			continue
+		}
+		if now.Sub(lostSince) < c.o.AutoRoadtrip {
+			continue
+		}
+		if !c.tx.TryLock() {
+			continue // a change is running; look again next tick
+		}
+		res := Result{TxID: newTxID(), From: c.Mode()}
+		log := c.o.Log.With("tx", res.TxID, "phase", "watch")
+		if _, ok := c.autoRoadtripLocked(context.WithoutCancel(ctx), log, res); !ok {
+			// Couldn't start the AP either: the recovery AP is the last resort.
+			c.recoverFallback(context.WithoutCancel(ctx), log, res)
+		}
+		c.tx.Unlock()
+		lostSince = time.Time{}
+	}
 }
 
 func (c *Controller) recoverFallback(ctx context.Context, log *slog.Logger, res Result) Result {

@@ -86,3 +86,17 @@ passwords, trusted networks, admin password hash, NetworkManager profiles,
 Minecraft settings, whitelist) to `/var/lib/craftbox/backup/config-*.tar.gz`
 (root only, newest 10 kept). The installer runs it before changing anything.
 Worlds are backed up separately from the dashboard.
+
+## Automatic road trip
+
+If CraftBox was on a Wi-Fi network (Join Wi-Fi) and that network is
+**missing at boot**, it starts its own "CraftBox" Wi-Fi (road trip mode)
+instead of waiting. If the network **disappears while running** for
+`fallback.auto_roadtrip` (default 3 minutes), it does the same. Join
+"CraftBox" with the usual password and open http://10.42.1.1.
+
+It never switches back by itself; pick your Wi-Fi again on the Network page
+when you're home. If the road trip Wi-Fi can't start, the recovery network
+("CraftBox-Recovery") comes up instead, and the Ethernet port
+(http://10.42.0.1) works in every case. Set `auto_roadtrip: 0` to turn this
+off.

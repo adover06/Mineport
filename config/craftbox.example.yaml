@@ -25,6 +25,7 @@ fallback:
   verify_timeout: 45s       # how long a new network mode may take to come up
   confirm_timeout: 120s     # confirm a risky change from the browser within this, or it reverts
   recovery_flag: /boot/craftbox-recover   # touch this file to force recovery at boot
+  auto_roadtrip: 3m         # joined Wi-Fi missing at boot or gone this long: switch to road trip (0 = off)
 
 management:
   # The web UI and SSH are always allowed on the AP and Ethernet.

@@ -160,6 +160,7 @@ func run(log *slog.Logger, cfgPath, secPath, sock, group string, dryRun, noRecov
 		VerifyTimeout:  cfg.Fallback.VerifyTimeout.Duration,
 		ConfirmTimeout: cfg.Fallback.ConfirmTimeout.Duration,
 		RecoveryFlag:   cfg.Fallback.RecoveryFlag,
+		AutoRoadtrip:   cfg.Fallback.AutoRoadtrip.Duration,
 		Store:          netctl.FileStore{Path: filepath.Join(cfg.StateDir, "net.json")},
 		DryRun:         dryRun,
 		Log:            log,
@@ -191,6 +192,9 @@ func run(log *slog.Logger, cfgPath, secPath, sock, group string, dryRun, noRecov
 			}
 		}
 	}
+
+	// Lost the joined Wi-Fi for a while (e.g. drove away): go to road trip.
+	go ctl.Watch(ctx, 15*time.Second)
 
 	gid := -1
 	if g, err := user.LookupGroup(group); err == nil {

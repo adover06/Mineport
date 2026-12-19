@@ -70,6 +70,9 @@ type Fallback struct {
 	ConfirmTimeout Duration `yaml:"confirm_timeout"`
 	// RecoveryFlag: if this file exists at boot, CraftBox enters FALLBACK.
 	RecoveryFlag string `yaml:"recovery_flag"`
+	// AutoRoadtrip: if the joined Wi-Fi is missing at boot, or gone this
+	// long while running, switch to ROADTRIP (CraftBox's own Wi-Fi). 0 = off.
+	AutoRoadtrip Duration `yaml:"auto_roadtrip"`
 }
 
 type Management struct {
@@ -146,6 +149,7 @@ func Default() Config {
 			VerifyTimeout:  Duration{45 * time.Second},
 			ConfirmTimeout: Duration{120 * time.Second},
 			RecoveryFlag:   "/boot/craftbox-recover",
+			AutoRoadtrip:   Duration{3 * time.Minute},
 		},
 		Minecraft: Minecraft{
 			Dir:         "/srv/craftbox/minecraft",
