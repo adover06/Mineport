@@ -39,7 +39,14 @@ type Prober struct {
 	mu       sync.Mutex
 	lastIdle uint64
 	lastAll  uint64
+	lastAt   time.Time
+	lastPct  float64
 }
+
+// minCPUWindow: CPU % is the busy share since the previous sample. Several
+// callers probing within a few ms would see ~0 elapsed jiffies and report
+// 0%, so samples closer together than this reuse the last result.
+const minCPUWindow = 500 * time.Millisecond
 
 func (p *Prober) proc(name string) string {
 	r := p.ProcRoot
@@ -68,11 +75,16 @@ func (p *Prober) Probe() Host {
 	if b, err := os.ReadFile(p.proc("stat")); err == nil {
 		if idle, all, ok := parseCPU(string(b)); ok {
 			p.mu.Lock()
-			if p.lastAll != 0 && all > p.lastAll {
-				busy := float64((all-p.lastAll)-(idle-p.lastIdle)) / float64(all-p.lastAll)
-				h.CPUPercent = 100 * busy
+			if !p.lastAt.IsZero() && time.Since(p.lastAt) < minCPUWindow {
+				h.CPUPercent = p.lastPct
+			} else {
+				if p.lastAll != 0 && all > p.lastAll {
+					busy := float64((all-p.lastAll)-(idle-p.lastIdle)) / float64(all-p.lastAll)
+					p.lastPct = 100 * busy
+				}
+				h.CPUPercent = p.lastPct
+				p.lastIdle, p.lastAll, p.lastAt = idle, all, time.Now()
 			}
-			p.lastIdle, p.lastAll = idle, all
 			p.mu.Unlock()
 		}
 	}

@@ -106,8 +106,14 @@ func TestProbeFromFakeProc(t *testing.T) {
 	}
 	// second sample: 100 more busy jiffies, 100 more idle -> 50%
 	os.WriteFile(filepath.Join(proc, "stat"), []byte("cpu  200 0 100 900 0 0 0 0 0 0\n"), 0o644)
-	if h2 := p.Probe(); h2.CPUPercent < 49.9 || h2.CPUPercent > 50.1 {
+	p.lastAt = time.Now().Add(-time.Second) // samples are normally ≥ 0.5 s apart
+	h2 := p.Probe()
+	if h2.CPUPercent < 49.9 || h2.CPUPercent > 50.1 {
 		t.Fatalf("cpu %% = %v", h2.CPUPercent)
+	}
+	// An immediate re-probe (another browser tab) reuses it instead of 0%.
+	if h3 := p.Probe(); h3.CPUPercent != h2.CPUPercent {
+		t.Fatalf("back-to-back probe = %v, want %v", h3.CPUPercent, h2.CPUPercent)
 	}
 }
 

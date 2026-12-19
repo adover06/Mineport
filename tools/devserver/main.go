@@ -70,6 +70,11 @@ type console struct{}
 
 func (console) Exec(_ context.Context, cmd string) (string, error) {
 	switch {
+	case cmd == "help":
+		return "/difficulty [peaceful|easy|normal|hard]/effect (clear|give)/experience (add|set|query)/xp -> experience/gamemode <gamemode> [<target>]" +
+			"/gamerule (keep_inventory|advance_time|spawn_monsters|players_sleeping_percentage|mob_griefing)/give <targets> <item> [<count>]" +
+			"/kill [<targets>]/list/locate (structure|biome|poi)/say <message>/seed/teleport (<location>|<destination>|<targets>)/tp -> teleport" +
+			"/time (set|add|query)/weather (clear|rain|thunder) [<duration>]/whitelist (on|off|list|add|remove|reload)", nil
 	case cmd == "list":
 		return "There are 3 of a max of 10 players online: Steve, Alex, Sunny_Builds", nil
 	case strings.HasPrefix(cmd, "gamerule "):
@@ -165,6 +170,8 @@ func main() {
 		panic(err)
 	}
 	ctl.Recover(context.Background())
+	// Start in road trip mode, like a box on the road.
+	ctl.Apply(context.Background(), netctl.Request{Mode: netctl.ModeRoadtrip})
 	po := o
 	po.DryRun, po.Store = true, &netctl.MemStore{}
 	plan, _ := netctl.New(fake, po)
@@ -187,6 +194,8 @@ func main() {
 		},
 		Log: log}
 
+	prober := &sysinfo.Prober{ProcRoot: fakeProc(root), DiskPaths: []string{"/"}}
+	prober.Probe() // CPU % is a delta; take the first sample now
 	pf := auth.PasswordFile{Path: filepath.Join(root, "admin.json")}
 	b := make([]byte, 12)
 	rand.Read(b)
@@ -196,7 +205,7 @@ func main() {
 	os.WriteFile(pwFile, []byte(pw+"\n"), 0o600)
 
 	s := &web.Server{Passwords: pf, Sessions: &auth.Sessions{}, Limiter: &auth.Limiter{},
-		MC: mgr, Net: nc, Host: &sysinfo.Prober{DiskPaths: []string{"/"}}, Static: webui.FS(),
+		MC: mgr, Net: nc, Host: prober, Static: webui.FS(),
 		Info: web.Info{Version: "dev", Hostname: "craftbox", MCPort: 25565, ConfirmSeconds: 120}, Log: log,
 		ClientDir: clientDir}
 	go func() {
@@ -207,4 +216,30 @@ func main() {
 	}()
 	fmt.Printf("dev dashboard: http://%s  (password in %s)\n", *listen, pwFile)
 	panic(http.ListenAndServe(*listen, s.Handler()))
+}
+
+// fakeProc writes a small /proc look-alike (macOS has none) with numbers
+// that change a little each second, so the stats tiles look alive.
+func fakeProc(root string) string {
+	d := filepath.Join(root, "proc")
+	os.MkdirAll(d, 0o755)
+	start := time.Now().Add(-(3*time.Hour + 12*time.Minute))
+	var idle, total uint64 = 1_000_000, 1_200_000
+	write := func() {
+		up := time.Since(start).Seconds()
+		os.WriteFile(filepath.Join(d, "uptime"), []byte(fmt.Sprintf("%.2f %.2f\n", up, up*3)), 0o644)
+		os.WriteFile(filepath.Join(d, "loadavg"), []byte("0.42 0.38 0.35 1/312 4242\n"), 0o644)
+		os.WriteFile(filepath.Join(d, "meminfo"), []byte("MemTotal:       16112108 kB\nMemFree:         9000000 kB\nMemAvailable:   11284000 kB\n"), 0o644)
+		busy := uint64(180 + time.Now().UnixMilli()/100%7*12) // 15-25% of a 1200-jiffy tick
+		total += 1200
+		idle += 1200 - busy
+		os.WriteFile(filepath.Join(d, "stat"), []byte(fmt.Sprintf("cpu  %d 0 0 %d 0 0 0 0 0 0\n", total-idle, idle)), 0o644)
+	}
+	write()
+	go func() {
+		for range time.Tick(100 * time.Millisecond) {
+			write()
+		}
+	}()
+	return d
 }

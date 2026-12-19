@@ -339,7 +339,7 @@ function joinPlate(mc, net) {
   // Whatever address this page was opened with reaches the Minecraft port
   // too (e.g. a WireGuard address), so offer it first.
   const here = location.hostname;
-  if (/^[0-9.]+$/.test(here) && !alts.some(([, a]) => a === here)) alts.unshift(["(the address of this page)", here]);
+  if (/^[0-9.]+$/.test(here) && !here.startsWith("127.") && !alts.some(([, a]) => a === here)) alts.unshift(["(the address of this page)", here]);
 
   let dot = "", label;
   if (!mc.container || !mc.container.exists) { label = "Server not installed"; dot = "bad"; }
@@ -755,6 +755,7 @@ async function renderMinecraft(main) {
       return b;
     }));
     try { cmds = (await api("GET", "/api/mc/commands")).commands; } catch (e) { cmds = null; }
+    if (cmds && !cmds.length) cmds = null;
     const filter = h("input", { type: "text", placeholder: "Filter commands (e.g. time, give, gamerule)", "aria-label": "Filter commands" });
     const list = h("div", { class: "cmd-list" });
     const drawList = () => {
