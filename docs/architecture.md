@@ -33,20 +33,52 @@ only ask `craftbox-netd` for one of these operations, as typed JSON:
 |---|---|
 | `status` | – |
 | `scan` | – |
-| `apply_mode` | mode ∈ {ROADTRIP, CLIENT, SHARE, FALLBACK}; SSID (1–32 bytes, no control chars); PSK (8–63 printable ASCII or 64 hex) |
+| `plan` / `apply` | mode ∈ {ROADTRIP, CLIENT, SHARE, FALLBACK}; SSID (1–32 bytes, no control chars); PSK (8–63 printable ASCII or 64 hex); provisional flag |
 | `confirm` | transaction id |
 | `forget` | saved network SSID |
-| `set_ap` | SSID, PSK |
 | `fallback` | – |
-| `power` | action ∈ {reboot, shutdown, restart-craftbox} |
+| `wifi_info` | – (returns CraftBox's own AP/recovery names and passwords for the dashboard) |
+| `reboot` / `poweroff` | – (fixed `systemctl` invocation, run 2 s after replying) |
 | `mc_start` / `mc_stop` / `mc_restart` / `mc_state` | – (fixed `docker compose` invocations) |
+
+The socket is `root:craftbox 0660`, so only root and members of the
+`craftbox` group can call it.
 
 netd executes binaries by absolute path through `execx.Runner`
 (`exec.CommandContext`, no `sh -c`, minimal environment). Secrets are passed
 via stdin or root-only files, never argv, and are redacted from logs.
 
-A compromised `craftboxd` can therefore change network mode or reboot the box —
-both recoverable — but cannot run arbitrary commands as root.
+A compromised `craftboxd` can therefore change network mode, read the AP
+passwords, or reboot the box (all recoverable), but it cannot run arbitrary
+commands as root.
+
+## Web dashboard (craftboxd)
+
+- Runs as `craftbox` with only `CAP_NET_BIND_SERVICE` (for port 80) and a
+  strict systemd sandbox: it can write only `/srv/craftbox/minecraft`,
+  `/srv/craftbox/backups` and its own `/var/lib/craftbox-web`.
+- One admin account. Its PBKDF2-SHA256 hash (600k iterations) is stored in
+  `/var/lib/craftbox-web/admin.json` (0600) and set with
+  `sudo -u craftbox craftboxctl web passwd`. You can't set a password from an
+  unauthenticated web form, so a fresh box can't be claimed by whoever
+  reaches it first.
+- Sessions are 256-bit random tokens kept in memory: HttpOnly,
+  SameSite=Strict cookies, idle timeout 12 h, maximum age 7 days. Changing
+  the password logs out every other session.
+- Every state-changing request must carry `X-CraftBox: 1`, and a matching
+  `Origin` if the browser sends one. Cross-site pages can't do that without
+  a CORS preflight, which is never granted.
+- Failed logins are throttled per address: 5 free tries, then an
+  exponential lockout capped at 15 minutes.
+- Strict CSP (`self` only, no inline script or style), `X-Frame-Options:
+  DENY` and `nosniff`. All dynamic text is rendered with `textContent`.
+- The UI is embedded in the binary and has no external assets, so it works
+  offline.
+- Every network change from the UI is *provisional*: the browser must
+  confirm it within `fallback.confirm_timeout`, or netd reverts it.
+- Plain HTTP only: the dashboard is reachable only on CraftBox's own AP,
+  Ethernet and `wg0`, never from upstream Wi-Fi unless
+  `management.allow_on_upstream` is set.
 
 ## Network modes
 
@@ -96,7 +128,8 @@ internal/sysinfo     interface discovery, CPU/RAM/disk/uptime
 internal/netctl      mode state machine, transactions, journal
 internal/nm          NetworkManager backend (Phase 5)
 internal/minecraft   Compose + RCON (Phase 6)
-web/                 embedded static UI (Phase 7)
+web/                 embedded static UI (vanilla JS, no build step)
+tools/devserver      dashboard on localhost against simulated backends
 deploy/              systemd units, compose file, nftables
 scripts/             install / inspect (bash, bootstrap only)
 docs/                architecture, hardware, operations

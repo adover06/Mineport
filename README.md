@@ -19,7 +19,7 @@ boundary, and [docs/hardware.md](docs/hardware.md) for the target hardware surve
 | 4. Network state machine, mocks, dry-run | done (`craftboxctl net plan`) |
 | 5. NetworkManager backend, firewall, netd, migration | done; verified on the NUC incl. unconfirmed-change revert and reboot |
 | 6. Minecraft (Docker Compose) | done; running Java 26.4.1 on the NUC (`craftboxctl mc`) |
-| 7. Web UI | next |
+| 7. Web UI | done; `craftboxd` on port 80 (`http://<box>/`) |
 | 8–10. Installer, review, docs | planned |
 
 ## Development
@@ -29,6 +29,7 @@ make test      # unit tests (no network changes, runs on macOS or Linux)
 make race      # tests with the race detector
 make vet       # vet for host and linux/amd64
 make linux     # static binaries in dist/linux-amd64/
+go run ./tools/devserver   # dashboard on http://127.0.0.1:8080 with simulated network/Minecraft
 ```
 
 ## Try it on the NUC (read-only)
