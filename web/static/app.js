@@ -685,8 +685,8 @@ async function renderWorlds(main) {
 
 const MODES = {
   ROADTRIP: { name: "Road trip", blurb: "CraftBox makes its own Wi-Fi. No Internet needed; players join its network." },
-  CLIENT: { name: "Home Wi-Fi", blurb: "CraftBox joins an existing Wi-Fi network, like at home or a rental." },
-  SHARE: { name: "Share Wi-Fi", blurb: "Joins a Wi-Fi network and shares its Internet with a laptop on the Ethernet port." },
+  CLIENT: { name: "Home Wi-Fi", blurb: "CraftBox joins your Wi-Fi. A laptop plugged into its Ethernet port can reach CraftBox, but gets no Internet from it." },
+  SHARE: { name: "Share Wi-Fi", blurb: "Same as Home Wi-Fi, plus a laptop plugged into the Ethernet port gets Internet through CraftBox. Useful when only one device can sign in to the Wi-Fi." },
   FALLBACK: { name: "Recovery", blurb: "Emergency Wi-Fi network for fixing settings." },
 };
 const modeName = (m) => (MODES[m] ? MODES[m].name : m === "UNKNOWN" ? "Not managed yet" : m || "Unknown");
