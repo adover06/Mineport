@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -98,6 +99,29 @@ func run(log *slog.Logger, cfgPath, sock, listen string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+
+	// Announce the server in Minecraft's "LAN games" list. Readiness and MOTD
+	// are refreshed every 10 s rather than per packet (each check is an RCON
+	// round trip).
+	var lanReady atomic.Bool
+	var lanMOTD atomic.Value
+	lanMOTD.Store("CraftBox")
+	go func() {
+		for {
+			c, cancel := context.WithTimeout(ctx, 5*time.Second)
+			lanReady.Store(mc.Status(c).Ready)
+			cancel()
+			if v, err := mc.Settings(); err == nil && v["motd"] != "" {
+				lanMOTD.Store(v["motd"])
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(10 * time.Second):
+			}
+		}
+	}()
+	go minecraft.AnnounceLAN(ctx, cfg.Minecraft.Port, lanReady.Load, func() string { return lanMOTD.Load().(string) }, log)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
 	log.Info("listening", "addr", listen, "version", version)

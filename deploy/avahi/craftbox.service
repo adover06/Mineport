@@ -1,0 +1,15 @@
+<?xml version="1.0" standalone='no'?>
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- Advertises the CraftBox dashboard and Minecraft server via mDNS/DNS-SD. -->
+<service-group>
+  <name replace-wildcards="yes">CraftBox on %h</name>
+  <service>
+    <type>_http._tcp</type>
+    <port>80</port>
+    <txt-record>path=/</txt-record>
+  </service>
+  <service>
+    <type>_minecraft._tcp</type>
+    <port>25565</port>
+  </service>
+</service-group>

@@ -529,3 +529,12 @@ func TestExportRoundTrip(t *testing.T) {
 		t.Fatal(string(b))
 	}
 }
+
+func TestLANMessage(t *testing.T) {
+	if got := string(LANMessage("Road [trip]\nserver", 25565)); got != "[MOTD]Road (trip) server[/MOTD][AD]25565[/AD]" {
+		t.Fatal(got)
+	}
+	if got := string(LANMessage("", 25566)); got != "[MOTD]CraftBox[/MOTD][AD]25566[/AD]" {
+		t.Fatal(got)
+	}
+}
