@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -19,6 +20,7 @@ const (
 	typeAuth     = 3
 
 	maxPayload = 4096 * 4
+	maxOutput  = 1 << 20
 )
 
 var ErrAuth = errors.New("rcon: authentication failed")
@@ -81,6 +83,13 @@ func (c *Client) Exec(ctx context.Context, cmd string) (string, error) {
 	if err := c.write(id, typeCommand, cmd); err != nil {
 		return "", err
 	}
+	// Minecraft splits replies longer than 4096 bytes over several packets
+	// and doesn't mark the last one. After the first packet arrives, send an
+	// empty command: commands are answered in order, so every packet before
+	// that answer belongs to the real command. (Sending it only after the
+	// first reply matters: Minecraft's RCON reader drops the connection if
+	// two packets arrive in one TCP read. Unknown packet types also close
+	// the connection on recent servers, hence an empty command.)
 	rid, _, body, err := c.read()
 	if err != nil {
 		return "", err
@@ -88,7 +97,33 @@ func (c *Client) Exec(ctx context.Context, cmd string) (string, error) {
 	if rid != id {
 		return "", fmt.Errorf("rcon: response id %d, want %d", rid, id)
 	}
-	return body, nil
+	if len(body) < 4000 {
+		return body, nil // a short reply is always complete
+	}
+	c.id++
+	sentinel := c.id
+	if err := c.write(sentinel, typeCommand, ""); err != nil {
+		return "", err
+	}
+	var out strings.Builder
+	out.WriteString(body)
+	for {
+		rid, _, body, err := c.read()
+		if err != nil {
+			return "", err
+		}
+		switch rid {
+		case id:
+			if out.Len()+len(body) > maxOutput {
+				return "", errors.New("rcon: reply too large")
+			}
+			out.WriteString(body)
+		case sentinel:
+			return out.String(), nil
+		default:
+			return "", fmt.Errorf("rcon: response id %d, want %d", rid, id)
+		}
+	}
 }
 
 func (c *Client) write(id, typ int32, body string) error {

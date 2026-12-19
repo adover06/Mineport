@@ -538,3 +538,13 @@ func TestLANMessage(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestParseHelp(t *testing.T) {
+	cs := parseHelp("/advancement (grant|revoke)/xp -> experience/gamerule (raids|minecraft:raids|keep_inventory)/time (set|add|query)")
+	if len(cs) != 4 || cs[0].Name != "advancement" || cs[1].Name != "gamerule" || cs[3].Usage[0] != "xp -> experience" {
+		t.Fatalf("%+v", cs)
+	}
+	if cs[1].Usage[0] != "gamerule (raids|minecraft:raids|keep_inventory)" {
+		t.Fatal(cs[1].Usage)
+	}
+}

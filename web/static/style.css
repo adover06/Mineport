@@ -313,3 +313,13 @@ select option { background: var(--panel); }
 .setup li { margin-bottom: .55rem; }
 .controls th { color: var(--ink); font-family: var(--mono); white-space: nowrap; width: 9rem; }
 a.btn.primary-link { background: var(--moss-deep); border-color: var(--moss); color: #fff; }
+
+/* ---------- command reference ---------- */
+.cmd-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 1rem; }
+.chip { min-height: 34px; padding: .3rem .7rem; font-size: .88rem; border-radius: 999px; }
+.cmd-list { margin-top: .75rem; max-height: 32rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+.cmd { padding: .55rem .8rem; border-bottom: 1px solid var(--line); }
+.cmd:last-child { border-bottom: 0; }
+.cmd-head { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
+.cmd-head .link { font-family: var(--mono); font-weight: 700; }
+.cmd-usage { display: block; white-space: pre-wrap; word-break: break-word; color: var(--ink-2); font-size: .8rem; margin-top: .25rem; }

@@ -54,7 +54,18 @@ func fakeServer(t *testing.T, password string, handle func(string) string) strin
 						}
 						send(id, typeCommand, "")
 					case typeCommand:
-						send(id, typeResponse, handle(body))
+						// Like Minecraft: split long replies into 4096-byte packets.
+						r := handle(body)
+						if body == "" {
+							r = "Unknown or incomplete command"
+						}
+						for len(r) > 4096 {
+							send(id, typeResponse, r[:4096])
+							r = r[4096:]
+						}
+						send(id, typeResponse, r)
+					default:
+						return // like recent servers: unknown packet type closes the connection
 					}
 				}
 			}(c)
@@ -98,5 +109,24 @@ func TestCommandTooLong(t *testing.T) {
 	defer c.Close()
 	if _, err := c.Exec(context.Background(), string(make([]byte, 2000))); err == nil {
 		t.Fatal("want error")
+	}
+}
+
+func TestLongReplySpanningPackets(t *testing.T) {
+	long := bytes.Repeat([]byte("/gamerule x [<value>]"), 1000) // ~21 KB
+	addr := fakeServer(t, "pw", func(string) string { return string(long) })
+	c, err := Dial(context.Background(), addr, "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	out, err := c.Exec(context.Background(), "help")
+	if err != nil || out != string(long) {
+		t.Fatalf("got %d bytes, want %d (%v)", len(out), len(long), err)
+	}
+	// The connection stays in sync for the next command.
+	out, err = c.Exec(context.Background(), "help")
+	if err != nil || len(out) != len(long) {
+		t.Fatal(len(out), err)
 	}
 }

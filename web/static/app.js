@@ -552,6 +552,126 @@ async function renderGuide(main) {
   every(5000, () => draw(false));
 }
 
+
+// ---------------------------------------------------------------- command reference
+
+// Plain-English summaries; the exact syntax comes live from the server.
+const CMD_HELP = {
+  advancement: "Give or take away advancements (achievements) from a player.",
+  attribute: "Read or change a player's or mob's stats (max health, speed, …).",
+  execute: "Run another command as/at someone or somewhere, or only if a condition holds. The power-user tool.",
+  bossbar: "Create and control custom boss bars at the top of the screen.",
+  clear: "Remove items from a player's inventory.",
+  clone: "Copy a box of blocks to another place.",
+  compute: "Calculate values for commands (advanced).",
+  damage: "Hurt a player or mob by a set amount.",
+  data: "Read or change raw data of blocks, mobs and players (e.g. a player's position).",
+  datapack: "Turn data packs (rule/recipe add-ons) on or off.",
+  debug: "Start/stop a performance profile (troubleshooting).",
+  defaultgamemode: "Game mode new players start in.",
+  dialog: "Show or close custom dialog windows (advanced).",
+  difficulty: "Peaceful, easy, normal or hard. Peaceful removes hostile mobs (and blazes/endermen, so you can't beat the game).",
+  effect: "Give or clear potion effects (speed, night vision, …).",
+  me: "Post an action message in chat (\"* Steve waves\").",
+  enchant: "Enchant the item a player is holding.",
+  experience: "Add, set or check XP levels/points.",
+  xp: "Short for experience.",
+  fill: "Fill a box with one kind of block.",
+  fillbiome: "Change the biome in a box.",
+  forceload: "Keep chunks loaded even with nobody near.",
+  function: "Run a data-pack function.",
+  gamemode: "Survival, creative, adventure or spectator for a player.",
+  gamerule: "World rules: keep_inventory, advance_time (day/night), spawn_monsters, mob_griefing, …",
+  give: "Give a player items.",
+  help: "List commands, or show one command's syntax.",
+  item: "Put or change items in inventories and containers.",
+  kick: "Disconnect a player (they can rejoin).",
+  kill: "Kill players or mobs (\"kill @e[type=zombie]\" removes all zombies).",
+  list: "Who's online.",
+  locate: "Find the nearest structure, biome or point of interest.",
+  loot: "Drop or give the loot a mob/chest/block would produce.",
+  msg: "Private message to a player.",
+  tell: "Same as msg.",
+  w: "Same as msg.",
+  swing: "Make a player or mob swing its arm (cosmetic).",
+  particle: "Show particle effects.",
+  place: "Place a feature, structure or jigsaw piece (a tree, a village piece, …).",
+  playsound: "Play a sound to players.",
+  posteffect: "Apply a screen effect to players (cosmetic).",
+  random: "Roll a random number.",
+  reload: "Reload data packs.",
+  recipe: "Unlock or lock crafting recipes in a player's recipe book.",
+  fetchprofile: "Look up a player profile (advanced).",
+  return: "Return a value from a function (data packs).",
+  ride: "Make a player/mob ride or dismount another.",
+  rotate: "Turn a player or mob to face a direction.",
+  say: "Broadcast a message to everyone.",
+  schedule: "Run a function later (data packs).",
+  scoreboard: "Scores and objectives shown in the sidebar or tab list.",
+  seed: "Show the world seed.",
+  version: "Show the server's Minecraft version.",
+  setblock: "Change one block.",
+  spawnpoint: "Set where a player respawns.",
+  setworldspawn: "Set the world's spawn point.",
+  spectate: "Make a spectator-mode player watch through another's eyes.",
+  spreadplayers: "Scatter players randomly over an area.",
+  stopsound: "Stop sounds playing.",
+  stopwatch: "Timers for data packs.",
+  summon: "Spawn a mob or entity.",
+  tag: "Label mobs/players for use in other commands.",
+  team: "Teams (shared colour, friendly fire on/off).",
+  teammsg: "Message your team.",
+  tm: "Same as teammsg.",
+  teleport: "Move players or mobs.",
+  tp: "Same as teleport (\"tp Alex Steve\" brings Alex to Steve).",
+  tellraw: "Send a formatted chat message.",
+  test: "Run game tests (developers).",
+  tick: "Slow down, speed up or freeze the game's clock.",
+  time: "Set or add time of day (\"time set day\").",
+  title: "Show big text in the middle of a player's screen.",
+  trigger: "Let players trigger data-pack scores.",
+  waypoint: "Manage locator-bar waypoints.",
+  weather: "Clear, rain or thunder.",
+  worldborder: "Set the size of the world border.",
+  jfr: "Java performance recording (troubleshooting).",
+  "ban-ip": "Ban an IP address.",
+  banlist: "Show bans.",
+  ban: "Ban a player.",
+  deop: "Remove a player's operator (admin) rights.",
+  op: "Make a player an operator so they can use commands in game.",
+  pardon: "Unban a player.",
+  "pardon-ip": "Unban an IP address.",
+  perf: "Short performance capture (troubleshooting).",
+  "save-all": "Save the world to disk now.",
+  "save-off": "Pause automatic saving (CraftBox uses this during backups).",
+  "save-on": "Resume automatic saving.",
+  setidletimeout: "Kick players idle for this many minutes.",
+  stop: "Shut the server down. Use the dashboard's Stop button instead.",
+  transfer: "Send a player to another server.",
+  whitelist: "Who may join when the whitelist is on.",
+};
+
+// Ready-to-run commands for the road trip. {p} becomes the chosen player.
+const USEFUL_CMDS = [
+  ["Make it day", "time set day"],
+  ["Always day (no night mobs)", "gamerule advance_time false"],
+  ["Day and night again", "gamerule advance_time true"],
+  ["Clear weather", "weather clear"],
+  ["Keep items when you die", "gamerule keep_inventory true"],
+  ["Remove all zombies nearby", "kill @e[type=minecraft:zombie]"],
+  ["Remove all skeletons nearby", "kill @e[type=#minecraft:skeletons]"],
+  ["Bring a player to another", "tp {p} {p2}"],
+  ["Heal a player fully", "effect give {p} minecraft:instant_health 1 10"],
+  ["Night vision for 10 min", "effect give {p} minecraft:night_vision 600"],
+  ["Give a player 16 ender pearls", "give {p} minecraft:ender_pearl 16"],
+  ["Give 64 torches", "give {p} minecraft:torch 64"],
+  ["Creative mode (testing only)", "gamemode creative {p}"],
+  ["Back to survival", "gamemode survival {p}"],
+  ["Let a player use commands in game", "op {p}"],
+  ["Show the world seed", "seed"],
+  ["Say something to everyone", "say Dinner stop in 10 minutes!"],
+];
+
 // ---------------------------------------------------------------- minecraft
 
 async function renderMinecraft(main) {
@@ -614,6 +734,53 @@ async function renderMinecraft(main) {
     h("h2", { text: "Console" }),
     h("p", { class: "muted small", text: "Server log and console. Commands run as the server, without a leading slash." }),
     out, form));
+
+  // command reference: click a command to put it in the console box
+  const useCmd = (cmd) => { input.value = cmd; input.focus(); input.setSelectionRange(cmd.length, cmd.length); input.scrollIntoView({ block: "center", behavior: "smooth" }); };
+  const refBox = h("div");
+  const playerPick = h("select", { "aria-label": "Player for commands" });
+  const drawRef = async () => {
+    let st = null, cmds = null;
+    try { st = await api("GET", "/api/mc"); } catch { /* ignore */ }
+    const players = (st && st.players) || [];
+    fill(playerPick, players.length ? players.map((p) => h("option", { value: p, text: p })) : h("option", { value: "PLAYER", text: "(nobody online)" }));
+    const sub = (c) => {
+      const p = playerPick.value || "PLAYER";
+      const p2 = players.find((x) => x !== p) || p;
+      return c.replaceAll("{p2}", p2).replaceAll("{p}", p);
+    };
+    const useful = h("div", { class: "cmd-chips" }, USEFUL_CMDS.map(([label, c]) => {
+      const b = h("button", { type: "button", class: "chip", title: c, text: label });
+      b.onclick = () => useCmd(sub(c));
+      return b;
+    }));
+    try { cmds = (await api("GET", "/api/mc/commands")).commands; } catch (e) { cmds = null; }
+    const filter = h("input", { type: "text", placeholder: "Filter commands (e.g. time, give, gamerule)", "aria-label": "Filter commands" });
+    const list = h("div", { class: "cmd-list" });
+    const drawList = () => {
+      const q = filter.value.trim().toLowerCase();
+      fill(list, (cmds || []).filter((c) => !q || c.name.includes(q) || (CMD_HELP[c.name] || "").toLowerCase().includes(q)).map((c) => {
+        const usage = c.usage.map((u) => (u.length > 300 ? u.slice(0, 300) + "…" : u));
+        const btn = h("button", { type: "button", class: "link", text: c.name });
+        btn.onclick = () => useCmd(c.name + " ");
+        return h("div", { class: "cmd" },
+          h("div", { class: "cmd-head" }, btn, h("span", { class: "muted small", text: CMD_HELP[c.name] || "" })),
+          h("code", { class: "cmd-usage", text: usage.join("\n") }));
+      }));
+    };
+    filter.oninput = drawList;
+    fill(refBox,
+      h("div", { class: "row" }, h("span", { class: "muted", text: "Quick commands for" }), playerPick),
+      useful,
+      h("details", { class: "kit" }, h("summary", { text: cmds ? `All ${cmds.length} commands on this server, with usage` : "All commands (start the server to load them)" }),
+        cmds ? [filter, list] : null));
+    if (cmds) drawList();
+  };
+  main.append(h("section", { class: "section" },
+    h("h2", { text: "Commands" }),
+    h("p", { class: "muted small" }, "Click one to put it in the console box above, change anything you like, then press Run. In usage, ", h("code", { text: "<x>" }), " means required, ", h("code", { text: "[x]" }), " optional, and ", h("code", { text: "(a|b)" }), " pick one."),
+    refBox));
+  drawRef();
   await drawLogs();
   out.scrollTop = out.scrollHeight;
   every(3000, drawLogs);

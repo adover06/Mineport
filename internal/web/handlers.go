@@ -89,6 +89,14 @@ func (s *Server) mcCommand(w http.ResponseWriter, r *http.Request) error {
 	return ok(w, map[string]string{"output": out})
 }
 
+func (s *Server) mcCommands(w http.ResponseWriter, r *http.Request) error {
+	cs, err := s.MC.Commands(r.Context())
+	if err != nil {
+		return userErr(err)
+	}
+	return ok(w, map[string]any{"commands": cs})
+}
+
 // firstToken logs only the command name, not its arguments (which could be
 // a player's chat or anything else the admin did not mean to persist).
 func firstToken(s string) string {

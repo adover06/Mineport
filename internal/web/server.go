@@ -96,6 +96,7 @@ func (s *Server) Handler() http.Handler {
 	api("POST /api/mc/{action}", s.mcAction)
 	api("GET /api/mc/logs", s.mcLogs)
 	api("POST /api/mc/command", s.mcCommand)
+	api("GET /api/mc/commands", s.mcCommands)
 	api("GET /api/mc/settings", s.mcSettings)
 	api("PUT /api/mc/settings", s.mcUpdateSettings)
 	api("POST /api/mc/whitelist", s.mcWhitelist)
