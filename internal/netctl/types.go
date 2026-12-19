@@ -55,11 +55,13 @@ type Request struct {
 }
 
 type APSpec struct {
-	SSID    string
-	PSK     string
-	Address string // CIDR
-	Channel int
-	Country string
+	// Recovery marks the fallback AP so backends keep it as a separate profile.
+	Recovery bool
+	SSID     string
+	PSK      string
+	Address  string // CIDR
+	Channel  int
+	Country  string
 }
 
 type ClientSpec struct {

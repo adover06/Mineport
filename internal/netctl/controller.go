@@ -194,6 +194,7 @@ func (c *Controller) plan(r Request, st Status) ([]step, expect, []string, error
 		ap := c.o.AP
 		if r.Mode == ModeFallback {
 			ap = c.o.Fallback
+			ap.Recovery = true
 		}
 		steps = append(steps,
 			step{"disable Internet sharing to Ethernet", func(ctx context.Context) error { return c.b.SetSharing(ctx, false) }},
