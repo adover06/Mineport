@@ -429,3 +429,21 @@ func (s *Server) netForget(w http.ResponseWriter, r *http.Request) error {
 	_, err := s.netDo(r, netapi.Request{Op: netapi.OpForget, SSID: req.SSID})
 	return okOr(w, err)
 }
+
+// netTrust marks a Wi-Fi network as the owner's own (dashboard reachable
+// from it) or not. netd re-applies the firewall immediately.
+func (s *Server) netTrust(w http.ResponseWriter, r *http.Request) error {
+	var req struct {
+		SSID    string `json:"ssid"`
+		Trusted bool   `json:"trusted"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		return err
+	}
+	if err := validate.SSID(req.SSID); err != nil {
+		return badRequest(err)
+	}
+	s.Log.Warn("network trust change requested", "ssid", req.SSID, "trusted", req.Trusted, "remote", clientAddr(r))
+	_, err := s.netDo(r, netapi.Request{Op: netapi.OpTrust, SSID: req.SSID, Trusted: req.Trusted})
+	return okOr(w, err)
+}

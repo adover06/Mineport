@@ -24,6 +24,7 @@ import (
 	"github.com/adover06/mineport/internal/netctl"
 	"github.com/adover06/mineport/internal/nm"
 	"github.com/adover06/mineport/internal/sysinfo"
+	"github.com/adover06/mineport/internal/trust"
 )
 
 var version = "dev"
@@ -33,11 +34,23 @@ type daemon struct {
 	be        *nm.Backend
 	mc        netapi.Container
 	wifi      netapi.WifiInfo
+	trust     *trust.Store
 	run       execx.Runner
 	log       *slog.Logger
 }
 
 func (d *daemon) WifiInfo() netapi.WifiInfo { return d.wifi }
+
+func (d *daemon) TrustedNetworks() []string { return d.trust.List() }
+
+func (d *daemon) Trust(ctx context.Context, ssid string, on bool) error {
+	if err := d.trust.Set(ssid, on); err != nil {
+		return err
+	}
+	d.log.Warn("network trust changed", "ssid", ssid, "trusted", on)
+	// Re-render the firewall so the change applies to the current network.
+	return d.be.ApplyCurrentFirewall(ctx)
+}
 
 // Power runs a fixed systemctl command two seconds after replying, so the
 // caller gets its answer before the box goes down.
@@ -122,7 +135,9 @@ func run(log *slog.Logger, cfgPath, secPath, sock, group string, dryRun, noRecov
 	if dryRun {
 		runner = &execx.DryRun{Log: log, Passthrough: real, ReadOnly: nm.ReadOnly}
 	}
+	trusted := &trust.Store{Path: filepath.Join(cfg.StateDir, "trusted-networks.json")}
 	be := &nm.Backend{
+		Trusted:  trusted.Trusted,
 		Run:      runner,
 		Firewall: &firewall.Firewall{Run: runner},
 		FirewallBase: firewall.Policy{
@@ -198,7 +213,8 @@ func run(log *slog.Logger, cfgPath, secPath, sock, group string, dryRun, noRecov
 			RecoverySSID: cfg.Fallback.SSID, RecoveryPSK: sec.FallbackPSK,
 			EthAddress: cfg.Ethernet.Address,
 		},
-		run: runner, log: log}, log)
+		trust: trusted,
+		run:   runner, log: log}, log)
 }
 
 func webPort(listen string) int {

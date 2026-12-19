@@ -82,6 +82,7 @@ type handler struct {
 	ctl, plan *netctl.Controller
 	fake      *netctltest.Fake
 	mc        *life
+	trusted   []string
 }
 
 func (h *handler) Controller() *netctl.Controller { return h.ctl }
@@ -95,7 +96,21 @@ func (h *handler) WifiInfo() netapi.WifiInfo {
 	return netapi.WifiInfo{APSSID: "CraftBox", APPSK: "dev-ap-password", APAddress: "10.42.1.1/24",
 		RecoverySSID: "CraftBox-Recovery", RecoveryPSK: "dev-recovery-password", EthAddress: "10.42.0.1/24"}
 }
-func (h *handler) Power(netapi.Op) error { return nil }
+func (h *handler) Power(netapi.Op) error     { return nil }
+func (h *handler) TrustedNetworks() []string { return h.trusted }
+func (h *handler) Trust(_ context.Context, ssid string, on bool) error {
+	out := []string{}
+	for _, x := range h.trusted {
+		if x != ssid {
+			out = append(out, x)
+		}
+	}
+	if on {
+		out = append(out, ssid)
+	}
+	h.trusted = out
+	return nil
+}
 
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "address")

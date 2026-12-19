@@ -22,6 +22,10 @@ type Backend struct {
 	WifiDev      string
 	EthDev       string
 	Country      string
+	// Trusted reports whether an upstream SSID is one of the owner's own
+	// networks; on those the dashboard and SSH are allowed from the LAN.
+	// Nil means no upstream network is trusted.
+	Trusted func(ssid string) bool
 
 	mu      sync.Mutex
 	wifiAs  firewall.WifiRole
@@ -115,7 +119,7 @@ func (b *Backend) Restore(ctx context.Context, s netctl.Snapshot) error {
 	// Firewall first when going upstream (never be exposed un-firewalled);
 	// last when going to AP (so the AP subnet is trusted once it's up).
 	if role == firewall.WifiRoleUpstream {
-		if err := b.applyFirewall(ctx, role, s.Sharing); err != nil {
+		if err := b.applyUntrusted(ctx, s.Sharing); err != nil {
 			return err
 		}
 	}
@@ -212,7 +216,7 @@ func (b *Backend) JoinWifi(ctx context.Context, c netctl.ClientSpec) error {
 		return errors.New("no Wi-Fi device configured")
 	}
 	// The new network is untrusted until proven otherwise: firewall first.
-	if err := b.applyFirewall(ctx, firewall.WifiRoleUpstream, false); err != nil {
+	if err := b.applyUntrusted(ctx, false); err != nil {
 		return err
 	}
 	n := b.cli()
@@ -244,7 +248,15 @@ func (b *Backend) JoinWifi(ctx context.Context, c netctl.ClientSpec) error {
 	}
 	// Best effort: the radio may not have scanned while it was an AP.
 	n.run(ctx, "device", "wifi", "rescan", "ifname", b.WifiDev, "ssid", c.SSID)
-	return b.activateWifi(ctx, name)
+	if err := b.activateWifi(ctx, name); err != nil {
+		return err
+	}
+	// Now that we know which network we're on, open admin access if the
+	// owner trusts it.
+	if b.Trusted != nil {
+		return b.applyFirewall(ctx, firewall.WifiRoleUpstream, false)
+	}
+	return nil
 }
 
 // activateWifi brings a profile up and makes it the only CraftBox Wi-Fi
@@ -303,11 +315,27 @@ func (b *Backend) currentRole(ctx context.Context) firewall.WifiRole {
 }
 
 func (b *Backend) applyFirewall(ctx context.Context, role firewall.WifiRole, sharing bool) error {
+	return b.applyFirewallTrust(ctx, role, sharing, true)
+}
+
+// applyUntrusted is used right before joining a network: whatever network
+// the radio is still on, the one it is about to join gets no admin access
+// until it is connected and checked.
+func (b *Backend) applyUntrusted(ctx context.Context, sharing bool) error {
+	return b.applyFirewallTrust(ctx, firewall.WifiRoleUpstream, sharing, false)
+}
+
+func (b *Backend) applyFirewallTrust(ctx context.Context, role firewall.WifiRole, sharing, allowTrust bool) error {
 	if b.Firewall == nil {
 		return nil
 	}
 	p := b.FirewallBase
 	p.WifiDev, p.EthDev, p.WifiAs, p.Sharing = b.WifiDev, b.EthDev, role, sharing
+	if allowTrust && role == firewall.WifiRoleUpstream && b.Trusted != nil && !p.AdminOnUpstream {
+		if st, err := b.Status(ctx); err == nil && st.Wifi.State == netctl.WifiClient {
+			p.AdminOnUpstream = b.Trusted(st.Wifi.SSID)
+		}
+	}
 	if err := b.Firewall.Apply(ctx, p); err != nil {
 		return err
 	}

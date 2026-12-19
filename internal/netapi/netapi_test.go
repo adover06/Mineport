@@ -22,12 +22,22 @@ type handler struct {
 	forgot    string
 	mc        fakeMC
 	power     Op
+	trusted   []string
 }
 
 func (h *handler) WifiInfo() WifiInfo {
 	return WifiInfo{APSSID: "CraftBox", APPSK: "ap-secret-1", RecoverySSID: "CraftBox-Recovery", RecoveryPSK: "rec-secret-1"}
 }
-func (h *handler) Power(a Op) error { h.power = a; return nil }
+func (h *handler) Power(a Op) error          { h.power = a; return nil }
+func (h *handler) TrustedNetworks() []string { return h.trusted }
+func (h *handler) Trust(_ context.Context, s string, on bool) error {
+	if on {
+		h.trusted = append(h.trusted, s)
+	} else {
+		h.trusted = nil
+	}
+	return nil
+}
 
 func (h *handler) Controller() *netctl.Controller { return h.ctl }
 func (h *handler) Planner() *netctl.Controller    { return h.plan }
@@ -55,6 +65,21 @@ func TestWifiInfoAndPower(t *testing.T) {
 	}
 	if _, err := c.Do(ctx, Request{Op: OpReboot}); err != nil || h.power != OpReboot {
 		t.Fatal(err, h.power)
+	}
+}
+
+func TestTrustOverSocket(t *testing.T) {
+	c, _, _ := setup(t)
+	ctx := context.Background()
+	if _, err := c.Do(ctx, Request{Op: OpTrust, SSID: "Home", Trusted: true}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := c.Do(ctx, Request{Op: OpStatus})
+	if err != nil || len(r.Status.Trusted) != 1 || r.Status.Trusted[0] != "Home" {
+		t.Fatal(r.Status, err)
+	}
+	if _, err := c.Do(ctx, Request{Op: OpTrust, SSID: "", Trusted: true}); err == nil {
+		t.Fatal("empty SSID accepted")
 	}
 }
 

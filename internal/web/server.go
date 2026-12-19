@@ -115,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	api("POST /api/net/apply", s.netApply)
 	api("POST /api/net/confirm", s.netConfirm)
 	api("POST /api/net/forget", s.netForget)
+	api("POST /api/net/trust", s.netTrust)
 
 	mux.Handle("/api/", s.guard(func(w http.ResponseWriter, r *http.Request) error {
 		return httpErr(http.StatusNotFound, "no such endpoint")

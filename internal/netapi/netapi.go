@@ -47,6 +47,10 @@ const (
 	// to root and the craftbox group.
 	OpWifiInfo Op = "wifi_info"
 
+	// OpTrust marks an upstream SSID as the owner's own network (dashboard
+	// and SSH allowed from its LAN) or removes that trust.
+	OpTrust Op = "trust"
+
 	// Power: fixed systemctl invocations, run shortly after replying.
 	OpReboot   Op = "reboot"
 	OpPoweroff Op = "poweroff"
@@ -69,12 +73,15 @@ type Request struct {
 	PSK         string      `json:"psk,omitempty"`
 	Provisional bool        `json:"provisional,omitempty"`
 	TxID        string      `json:"tx_id,omitempty"`
+	Trusted     bool        `json:"trusted,omitempty"`
 }
 
 type StatusInfo struct {
 	Mode    netctl.Mode     `json:"mode"`
 	Pending *netctl.Pending `json:"pending,omitempty"`
 	Net     netctl.Status   `json:"net"`
+	// Trusted lists the owner's own upstream networks.
+	Trusted []string `json:"trusted_networks"`
 }
 
 type Response struct {
@@ -95,6 +102,9 @@ type Handler interface {
 	Forget(ctx context.Context, ssid string) error
 	Minecraft() Container
 	WifiInfo() WifiInfo
+	TrustedNetworks() []string
+	// Trust updates the trusted list and re-applies the firewall.
+	Trust(ctx context.Context, ssid string, on bool) error
 	// Power schedules a reboot ("reboot") or shutdown ("poweroff").
 	Power(action Op) error
 }
@@ -134,7 +144,7 @@ func handleConn(ctx context.Context, c net.Conn, h Handler, log *slog.Logger) {
 	}
 	c.SetReadDeadline(time.Time{})
 	c.SetWriteDeadline(time.Now().Add(5 * time.Minute))
-	log.Info("netd request", "op", req.Op, "mode", req.Mode, "ssid", req.SSID, "provisional", req.Provisional)
+	log.Info("netd request", "op", req.Op, "mode", req.Mode, "ssid", req.SSID, "provisional", req.Provisional, "trusted", req.Trusted)
 	resp := dispatch(ctx, h, req)
 	if !resp.OK {
 		log.Warn("netd request failed", "op", req.Op, "err", resp.Error)
@@ -154,7 +164,7 @@ func dispatch(ctx context.Context, h Handler, req Request) Response {
 		if err != nil {
 			return Response{Error: err.Error()}
 		}
-		return Response{OK: true, Status: &StatusInfo{Mode: ctl.Mode(), Pending: ctl.PendingTx(), Net: st}}
+		return Response{OK: true, Status: &StatusInfo{Mode: ctl.Mode(), Pending: ctl.PendingTx(), Net: st, Trusted: h.TrustedNetworks()}}
 	case OpScan:
 		r, err := h.Scan(ctx)
 		if err != nil {
@@ -185,6 +195,14 @@ func dispatch(ctx context.Context, h Handler, req Request) Response {
 		return Response{OK: true}
 	case OpMCStart, OpMCStop, OpMCRestart, OpMCState:
 		return mcOp(ctx, h.Minecraft(), req.Op)
+	case OpTrust:
+		if err := validate.SSID(req.SSID); err != nil {
+			return Response{Error: err.Error()}
+		}
+		if err := h.Trust(ctx, req.SSID, req.Trusted); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	case OpWifiInfo:
 		wi := h.WifiInfo()
 		return Response{OK: true, Wifi: &wi}

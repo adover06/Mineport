@@ -389,6 +389,23 @@ func TestNetworkApplyIsProvisionalAndPSKNotLogged(t *testing.T) {
 	}
 }
 
+func TestTrustForwarded(t *testing.T) {
+	e := setup(t, true)
+	if code, _ := e.req(t, "POST", "/api/net/trust", map[string]any{"ssid": "Home", "trusted": true}); code != 401 {
+		t.Fatal("unauthenticated trust", code)
+	}
+	e.login(t)
+	if code, out := e.req(t, "POST", "/api/net/trust", map[string]any{"ssid": "Home", "trusted": true}); code != 200 {
+		t.Fatal(code, out)
+	}
+	if l := e.net.last(); l.Op != netapi.OpTrust || l.SSID != "Home" || !l.Trusted {
+		t.Fatalf("%+v", l)
+	}
+	if code, _ := e.req(t, "POST", "/api/net/trust", map[string]any{"ssid": "", "trusted": true}); code != 400 {
+		t.Fatal("empty SSID", code)
+	}
+}
+
 func TestChangePasswordLogsOutOthers(t *testing.T) {
 	e := setup(t, true)
 	e.login(t)

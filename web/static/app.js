@@ -704,6 +704,19 @@ async function renderNetwork(main) {
   const n = st.net;
   state.wifi = await api("GET", "/api/net/wifi").catch(() => state.wifi);
 
+  const trusted = new Set(st.trusted_networks || []);
+  function trustRow(ssid) {
+    const on = trusted.has(ssid);
+    const b = h("button", { type: "button", class: on ? "danger" : "", text: on ? "Stop trusting" : "Trust this network" });
+    b.onclick = async () => {
+      if (!on && !(await ask({ title: `Trust “${ssid}”?`, body: "Anyone on this Wi-Fi will be able to reach the dashboard login page (still password-protected) and SSH. Only do this for your own network.", confirm: "Trust network" }))) return;
+      if (await run(b, "Saving…", () => api("POST", "/api/net/trust", { ssid, trusted: !on }), on ? "Dashboard no longer reachable from this Wi-Fi" : "Dashboard now reachable from this Wi-Fi")) route();
+    };
+    return h("tr", {}, h("th", { text: "Your network" }),
+      h("td", {}, h("div", { class: "row spread" },
+        h("span", { text: on ? "Trusted: the dashboard is reachable from this Wi-Fi." : "Not trusted: from this Wi-Fi only Minecraft is reachable." }), b)));
+  }
+
   const wifiLine = !n.wifi.present ? "No Wi-Fi adapter found"
     : n.wifi.state === "ap" ? `Broadcasting “${n.wifi.ssid}” at ${ip(n.wifi.addr)}`
     : n.wifi.state === "client" ? `Connected to “${n.wifi.ssid}” as ${ip(n.wifi.addr)}`
@@ -716,7 +729,8 @@ async function renderNetwork(main) {
     h("table", {}, h("tbody", {},
       h("tr", {}, h("th", { text: "Wi-Fi" }), h("td", { text: wifiLine })),
       h("tr", {}, h("th", { text: "Ethernet" }), h("td", { text: ethLine })),
-      n.sharing ? h("tr", {}, h("th", { text: "Sharing" }), h("td", { text: "Internet is shared to the Ethernet port" })) : null))));
+      n.sharing ? h("tr", {}, h("th", { text: "Sharing" }), h("td", { text: "Internet is shared to the Ethernet port" })) : null,
+      n.wifi.state === "client" && n.wifi.ssid ? trustRow(n.wifi.ssid) : null))));
 
   // change mode
   // Two choices in the UI. "Join Wi-Fi" maps to CLIENT or SHARE depending on
@@ -753,7 +767,11 @@ async function renderNetwork(main) {
     if (needs) {
       const ssid = h("input", { type: "text", id: "n-ssid", maxlength: "32", autocomplete: "off", value: choice.ssid });
       const psk = h("input", { type: "password", id: "n-psk", maxlength: "64", autocomplete: "new-password" });
-      ssid.oninput = () => { choice.ssid = ssid.value; };
+      const trustCb = h("input", { type: "checkbox", id: "n-trust", checked: trusted.has(choice.ssid) });
+      const syncTrust = () => { trustCb.checked = trusted.has(choice.ssid.trim()); choice.trust = trustCb.checked; };
+      trustCb.onchange = () => { choice.trust = trustCb.checked; };
+      choice.trust = trustCb.checked;
+      ssid.oninput = () => { choice.ssid = ssid.value; syncTrust(); };
       psk.oninput = () => { choice.psk = psk.value; };
       const nets = h("ul", { class: "netlist" });
       const scan = h("button", { type: "button", text: "Look for networks" });
@@ -762,7 +780,7 @@ async function renderNetwork(main) {
         if (!r) return;
         fill(nets, ...r.networks.filter((x) => x.ssid).map((x) => {
           const pick = h("button", { type: "button", text: "Use" });
-          pick.onclick = () => { ssid.value = choice.ssid = x.ssid; psk.focus(); };
+          pick.onclick = () => { ssid.value = choice.ssid = x.ssid; syncTrust(); psk.focus(); };
           return h("li", {}, h("span", {}, x.ssid, " ", h("span", { class: "signal", text: `${x.signal}%${x.security ? "" : " · open"}` })), pick);
         }));
         if (!r.networks.length) fill(nets, h("li", { class: "muted", text: "No networks found." }));
@@ -777,7 +795,10 @@ async function renderNetwork(main) {
           return h("div", { class: "field" },
             h("label", { class: "check", for: "n-share" }, cb, "Share Internet with the Ethernet port"),
             h("p", { class: "hint", text: "A laptop plugged into CraftBox gets Internet too. Turn off if you don't want devices on the cable online." }));
-        })());
+        })(),
+        h("div", { class: "field" },
+          h("label", { class: "check", for: "n-trust" }, trustCb, "This is my network: allow the dashboard from it"),
+          h("p", { class: "hint", text: "Leave unticked on Airbnb, hotel or other shared Wi-Fi. Players can join Minecraft either way." })));
     }
     if (choice.mode === "ROADTRIP" && state.wifi) {
       parts.push(h("p", {}, "Players will join ", h("b", { text: `“${state.wifi.ap_ssid}”` }), " with password ", h("span", { class: "secret", text: state.wifi.ap_psk }), "."));
@@ -799,6 +820,11 @@ async function renderNetwork(main) {
       if (!(await ask({ title: "Switch network?", body, confirm: "Switch now" }))) return;
       try {
         const r = await run(go, "Switching…", async () => {
+          const want = !!choice.trust, have = trusted.has(choice.ssid.trim());
+          if (needs && want !== have) {
+            await api("POST", "/api/net/trust", { ssid: choice.ssid.trim(), trusted: want });
+            want ? trusted.add(choice.ssid.trim()) : trusted.delete(choice.ssid.trim());
+          }
           try { return await api("POST", "/api/net/apply", req()); }
           catch (e) {
             if (e instanceof ApiError) throw e;

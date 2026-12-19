@@ -256,3 +256,36 @@ func TestSetPSKDetectsMismatch(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestTrustedNetworkAllowsAdmin(t *testing.T) {
+	for _, tc := range []struct {
+		ssid  string
+		admin bool
+	}{{"Home", true}, {"Airbnb", false}} {
+		b, f := newBackend()
+		prof := ClientProfile(tc.ssid)
+		f.On(nm+"-t -f GENERAL.STATE,GENERAL.CONNECTION,IP4.ADDRESS device show wlp1s0",
+			"GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:"+prof+"\nIP4.ADDRESS[1]:192.168.2.20/24\n", nil)
+		f.On(nm+"-t -f 802-11-wireless.mode,802-11-wireless.ssid connection show id "+prof,
+			"802-11-wireless.mode:infrastructure\n802-11-wireless.ssid:"+tc.ssid+"\n", nil)
+		b.Trusted = func(s string) bool { return s == "Home" }
+		if err := b.JoinWifi(context.Background(), netctl.ClientSpec{SSID: tc.ssid, PSK: "password123"}); err != nil {
+			t.Fatal(err)
+		}
+		p, _ := b.Firewall.Last()
+		if p.AdminOnUpstream != tc.admin {
+			t.Fatalf("%s: admin on upstream = %v, want %v", tc.ssid, p.AdminOnUpstream, tc.admin)
+		}
+		// The first firewall applied (before connecting) must never open admin.
+		var first string
+		for _, c := range f.Calls {
+			if c.Path == firewall.NftPath && len(c.Args) > 0 && c.Args[0] == "-f" {
+				first = string(c.Stdin)
+				break
+			}
+		}
+		if strings.Contains(first, "allow_on_upstream") {
+			t.Fatalf("%s: admin opened before connecting:\n%s", tc.ssid, first)
+		}
+	}
+}

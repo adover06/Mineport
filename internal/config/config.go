@@ -105,9 +105,9 @@ type Web struct {
 
 // Secrets live in a separate root/craftbox-only file.
 type Secrets struct {
-	APPSK             string `yaml:"ap_psk"`
-	FallbackPSK       string `yaml:"fallback_psk"`
-	RCONPassword      string `yaml:"rcon_password"`
+	APPSK        string `yaml:"ap_psk"`
+	FallbackPSK  string `yaml:"fallback_psk"`
+	RCONPassword string `yaml:"rcon_password"`
 }
 
 // Duration is a time.Duration that marshals as "90s" in YAML.

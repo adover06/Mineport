@@ -30,7 +30,8 @@ const netUsage = `usage:
         session within the confirm timeout, or the change is reverted
   craftboxctl net confirm TXID
   craftboxctl net fallback                                 switch to the recovery AP now
-  craftboxctl net forget -ssid SSID`
+  craftboxctl net forget -ssid SSID
+  craftboxctl net trust -ssid SSID [-off]                  your own network: allow the dashboard and SSH from it`
 
 func cmdNet(args []string) error {
 	if len(args) < 1 {
@@ -39,7 +40,7 @@ func cmdNet(args []string) error {
 	switch args[0] {
 	case "plan":
 		return cmdNetPlan(args[1:])
-	case "status", "scan", "apply", "confirm", "fallback", "forget":
+	case "status", "scan", "apply", "confirm", "fallback", "forget", "trust":
 		return cmdNetRemote(args[0], args[1:])
 	}
 	return fmt.Errorf("%s", netUsage)
@@ -60,6 +61,7 @@ func cmdNetRemote(op string, args []string) error {
 	askPSK := fs.Bool("ask-psk", false, "prompt for the Wi-Fi password")
 	permanent := fs.Bool("permanent", false, "apply without a confirm deadline (no automatic revert)")
 	asJSON := fs.Bool("json", false, "JSON output")
+	off := fs.Bool("off", false, "trust: remove trust instead of adding it")
 	fs.Parse(args)
 
 	req := netapi.Request{Op: netapi.Op(op), SSID: *ssid}
@@ -74,6 +76,8 @@ func cmdNetRemote(op string, args []string) error {
 			}
 			req.PSK = p
 		}
+	case "trust":
+		req.Trusted = !*off
 	case "confirm":
 		if fs.NArg() != 1 {
 			return fmt.Errorf("usage: craftboxctl net confirm TXID")
@@ -96,6 +100,7 @@ func cmdNetRemote(op string, args []string) error {
 		fmt.Printf("wifi      %s %s %q %s\n", s.Net.Wifi.Device, s.Net.Wifi.State, s.Net.Wifi.SSID, s.Net.Wifi.Addr)
 		fmt.Printf("ethernet  %s carrier=%v %s\n", s.Net.Ethernet.Device, s.Net.Ethernet.Carrier, s.Net.Ethernet.Addr)
 		fmt.Printf("sharing   %v\n", s.Net.Sharing)
+		fmt.Printf("trusted   %q\n", s.Trusted)
 		if s.Pending != nil {
 			fmt.Printf("PENDING   tx %s -> %s, confirm by %s\n", s.Pending.TxID, s.Pending.To.Mode, s.Pending.ConfirmBy.Format("15:04:05"))
 		}
