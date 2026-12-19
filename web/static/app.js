@@ -47,8 +47,9 @@ async function api(method, path, body) {
   let data = null;
   try { data = await res.json(); } catch { /* empty body */ }
   if (res.status === 401 && path !== "/api/login") {
-    state.loggedIn = false;
-    renderLogin();
+    // Only switch to the login page once: redrawing it again would wipe
+    // whatever the user is typing.
+    if (state.loggedIn) { state.loggedIn = false; renderLogin(); }
     throw new ApiError(401, "Logged out");
   }
   if (!res.ok) throw new ApiError(res.status, (data && data.error) || res.statusText);
@@ -169,6 +170,7 @@ async function boot() {
 
 function renderLogin() {
   cleanup.forEach((f) => f()); cleanup = [];
+  stopPendingWatch(); // no background polling while logged out
   $("#pending").hidden = true;
   const pw = h("input", { type: "password", id: "pw", autocomplete: "current-password", required: true });
   const err = h("p", { class: "err", role: "alert" });
@@ -233,7 +235,11 @@ function head(main, title, sub) {
 
 // ---------------------------------------------------------------- pending network change
 
-let pendingTimer = null;
+let pendingTimer = null, pendingDraw = null;
+function stopPendingWatch() {
+  clearInterval(pendingTimer); clearInterval(pendingDraw);
+  pendingTimer = pendingDraw = null;
+}
 function startPendingWatch() {
   if (pendingTimer) return;
   const tick = async () => {
@@ -248,7 +254,7 @@ function startPendingWatch() {
   };
   tick();
   pendingTimer = setInterval(tick, 4000);
-  setInterval(drawPending, 1000);
+  pendingDraw = setInterval(drawPending, 1000);
 }
 
 // The banner is rebuilt only when its message changes; the countdown text
@@ -617,7 +623,7 @@ async function renderWorlds(main) {
       let msg = "Upload failed";
       try { msg = JSON.parse(xhr.responseText).error || msg; } catch { /* not JSON */ }
       if (xhr.status === 200) { toast(`Imported ${iname.value}`); iform.reset(); draw(); }
-      else if (xhr.status === 401) renderLogin();
+      else if (xhr.status === 401) { state.loggedIn = false; renderLogin(); }
       else toast(msg, true);
     };
     xhr.send(f);
