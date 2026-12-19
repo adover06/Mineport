@@ -144,7 +144,14 @@ func handleConn(ctx context.Context, c net.Conn, h Handler, log *slog.Logger) {
 	}
 	c.SetReadDeadline(time.Time{})
 	c.SetWriteDeadline(time.Now().Add(5 * time.Minute))
-	log.Info("netd request", "op", req.Op, "mode", req.Mode, "ssid", req.SSID, "provisional", req.Provisional, "trusted", req.Trusted)
+	// Read-only polls (the dashboard asks every few seconds) log at debug;
+	// anything that changes state logs at info.
+	lvl := slog.LevelInfo
+	switch req.Op {
+	case OpStatus, OpMCState, OpWifiInfo, OpScan:
+		lvl = slog.LevelDebug
+	}
+	log.Log(ctx, lvl, "netd request", "op", req.Op, "mode", req.Mode, "ssid", req.SSID, "provisional", req.Provisional, "trusted", req.Trusted)
 	resp := dispatch(ctx, h, req)
 	if !resp.OK {
 		log.Warn("netd request failed", "op", req.Op, "err", resp.Error)
