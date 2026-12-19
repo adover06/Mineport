@@ -211,6 +211,7 @@ func GuideSteps() []GuideStep {
 			Tips: []string{
 				"Grind blaze rods into blaze powder in the crafting grid first.",
 				"'Find it' shows where the stronghold is; throw an eye now and then to check.",
+				"Strongholds are always 1,300+ blocks away. Shortcut: walk there in the Nether, where 1 block = 8 Overworld blocks. Divide the stronghold's X and Z by 8, walk to that spot in the Nether, build a portal there, and you come out right next to it.",
 				"Dig down where the eyes sink, then search for the room with the portal.",
 			}},
 		{ID: "end", Title: "Open the End portal", Advancement: "minecraft:story/enter_the_end",
