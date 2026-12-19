@@ -148,7 +148,7 @@ main { padding: 2rem clamp(1rem, 4vw, 3rem) 4rem; max-width: 1100px; width: 100%
 .stat .label { color: var(--ink-2); font-size: .875rem; }
 .stat .value { font: 650 1.45rem var(--mono); font-variant-numeric: tabular-nums; color: #eef5f0; }
 .bar { height: 6px; background: #0a0e0d; border: 1px solid var(--line); border-radius: 3px; overflow: hidden; margin-top: .5rem; }
-.bar > span { display: block; height: 100%; background: linear-gradient(90deg, var(--moss-deep), var(--moss)); width: 0; box-shadow: 0 0 6px rgba(92,184,58,.5); }
+.bar > span { display: block; height: 100%; transition: width .6s ease; background: linear-gradient(90deg, var(--moss-deep), var(--moss)); width: 0; box-shadow: 0 0 6px rgba(92,184,58,.5); }
 .bar.hot > span { background: var(--brick); box-shadow: 0 0 6px rgba(229,96,74,.5); }
 
 .players { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }

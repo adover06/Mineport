@@ -112,13 +112,6 @@ function bytes(n) {
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
   return (n >= 10 || i === 0 ? n.toFixed(0) : n.toFixed(1)) + " " + u[i];
 }
-function duration(ns) {
-  let s = Math.floor(ns / 1e9);
-  const d = Math.floor(s / 86400); s -= d * 86400;
-  const hr = Math.floor(s / 3600); s -= hr * 3600;
-  const m = Math.floor(s / 60);
-  return d ? `${d}d ${hr}h` : hr ? `${hr}h ${m}m` : `${m}m`;
-}
 function when(iso) {
   const d = new Date(iso);
   if (isNaN(d)) return "";
@@ -146,9 +139,13 @@ const pages = {
 
 let cleanup = [];
 function onLeave(fn) { cleanup.push(fn); }
+// every runs fn on an interval while the tab is visible (hidden tabs don't
+// poll the box), and once immediately when the tab becomes visible again.
 function every(ms, fn) {
   const id = setInterval(() => { if (!document.hidden) fn(); }, ms);
-  onLeave(() => clearInterval(id));
+  const vis = () => { if (!document.hidden) fn(); };
+  document.addEventListener("visibilitychange", vis);
+  onLeave(() => { clearInterval(id); document.removeEventListener("visibilitychange", vis); });
 }
 
 // ---------------------------------------------------------------- shell
@@ -349,28 +346,72 @@ function joinPlate(mc, net) {
     actions);
 }
 
-function statBlock(label, value, frac, hot) {
-  const bar = frac === undefined ? null : h("div", { class: "bar" + (hot ? " hot" : "") }, h("span"));
-  if (bar) bar.firstChild.style.width = Math.round(Math.min(1, frac) * 100) + "%";
-  return h("div", { class: "panel stat" }, h("div", { class: "label", text: label }), h("div", { class: "value", text: value }), bar);
+// liveStats builds the stat tiles once and then updates them in place, so
+// polling every second doesn't rebuild the DOM (and bars animate smoothly).
+function liveStats() {
+  const grid = h("div", { class: "grid stats" });
+  const tiles = new Map();
+  const tile = (key, label) => {
+    let t = tiles.get(key);
+    if (!t) {
+      const value = h("div", { class: "value" });
+      const fillEl = h("span");
+      const bar = h("div", { class: "bar" }, fillEl);
+      t = { el: h("div", { class: "panel stat" }, h("div", { class: "label", text: label }), value, bar), value, bar, fill: fillEl };
+      tiles.set(key, t);
+      grid.append(t.el);
+    }
+    return t;
+  };
+  const set = (key, label, value, frac, hot) => {
+    const t = tile(key, label);
+    t.value.textContent = value;
+    t.bar.hidden = frac === undefined;
+    t.bar.classList.toggle("hot", !!hot);
+    if (frac !== undefined) t.fill.style.width = (Math.round(Math.min(1, Math.max(0, frac)) * 1000) / 10) + "%";
+  };
+  const update = (host) => {
+    const cpu = host.cpu_percent || 0;
+    set("cpu", "CPU", cpu.toFixed(0) + "%", cpu / 100, cpu > 90);
+    if (host.mem_total) {
+      const used = 1 - host.mem_available / host.mem_total;
+      set("mem", "Memory", bytes(host.mem_total - host.mem_available) + " of " + bytes(host.mem_total), used, used > 0.9);
+    }
+    for (const d of host.disk || []) {
+      const f = d.total ? 1 - d.free / d.total : 0;
+      set("disk:" + d.path, d.path === "/" ? "Disk" : "Disk " + d.path, bytes(d.free) + " free", f, f > 0.9);
+    }
+    set("up", "Up for", durationLong(host.uptime_ns || 0));
+  };
+  return { el: grid, update };
 }
 
-function hostStats(host) {
-  const used = host.mem_total ? 1 - host.mem_available / host.mem_total : 0;
-  const disks = (host.disk || []).map((d) => {
-    const f = d.total ? 1 - d.free / d.total : 0;
-    return statBlock(d.path === "/" ? "Disk" : "Disk " + d.path, bytes(d.free) + " free", f, f > 0.9);
-  });
-  return h("div", { class: "grid stats" },
-    statBlock("CPU", Math.round(host.cpu_percent || 0) + "%", (host.cpu_percent || 0) / 100, host.cpu_percent > 90),
-    host.mem_total ? statBlock("Memory", bytes(host.mem_total - host.mem_available) + " of " + bytes(host.mem_total), used, used > 0.9) : null,
-    ...disks,
-    statBlock("Up for", duration(host.uptime_ns || 0)));
+function durationLong(ns) {
+  let s = Math.floor(ns / 1e9);
+  const d = Math.floor(s / 86400); s -= d * 86400;
+  const hr = Math.floor(s / 3600); s -= hr * 3600;
+  const m = Math.floor(s / 60); s -= m * 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return (d ? `${d}d ` : "") + `${hr}:${pad(m)}:${pad(s)}`;
+}
+
+// pollStats refreshes a liveStats every second while the page is open.
+async function pollStats(stats, onInfo) {
+  const tick = async () => {
+    try {
+      const s = await api("GET", "/api/system");
+      stats.update(s.host);
+      if (onInfo) onInfo(s);
+    } catch { /* keep last values */ }
+  };
+  await tick();
+  every(1000, tick);
 }
 
 async function renderOverview(main) {
   const body = h("div");
-  main.append(body);
+  const stats = liveStats();
+  main.append(body, h("div", { class: "section" }, h("h2", { text: "This box" }), stats.el));
   const draw = async () => {
     let o;
     try { o = await api("GET", "/api/overview"); } catch (e) { if (e.status !== 401) fill(body, h("div", { class: "notice bad", text: e.message })); return; }
@@ -391,11 +432,11 @@ async function renderOverview(main) {
           h("h2", { text: "World" }),
           h("p", {}, h("b", { text: mc.world || "—" }), mc.version ? " · Minecraft " + mc.version : ""),
           h("a", { href: "#/worlds", text: "Manage worlds and backups" }))),
-      h("div", { class: "section" }, h("h2", { text: "Network" }), netLine, h("a", { href: "#/network", text: "Change network" })),
-      h("div", { class: "section" }, h("h2", { text: "This box" }), hostStats(o.host)));
+      h("div", { class: "section" }, h("h2", { text: "Network" }), netLine, h("a", { href: "#/network", text: "Change network" })));
   };
   await draw();
   every(5000, draw);
+  pollStats(stats);
 }
 
 // ---------------------------------------------------------------- minecraft
@@ -801,17 +842,10 @@ async function renderNetwork(main) {
 
 async function renderSystem(main) {
   head(main, "System");
-  const statsBox = h("div");
-  main.append(statsBox);
-  const draw = async () => {
-    try {
-      const s = await api("GET", "/api/system");
-      fill(statsBox, hostStats(s.host),
-        h("p", { class: "muted small section", text: `${s.info.hostname} · CraftBox ${s.info.version} · ${s.host.cpus} CPU cores` }));
-    } catch { /* keep */ }
-  };
-  await draw();
-  every(5000, draw);
+  const stats = liveStats();
+  const about = h("p", { class: "muted small section" });
+  main.append(stats.el, about);
+  await pollStats(stats, (s) => { about.textContent = `${s.info.hostname} · CraftBox ${s.info.version} · ${s.host.cpus} CPU cores`; });
 
   // password
   const cur = h("input", { type: "password", id: "p-cur", autocomplete: "current-password", required: true });
