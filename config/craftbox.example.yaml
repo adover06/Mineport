@@ -1,0 +1,50 @@
+# CraftBox configuration — copy to /etc/craftbox/craftbox.yaml
+# Secrets (Wi-Fi passwords, admin password hash) go in
+# /etc/craftbox/secrets.yaml (mode 0600), never in this file or in Git.
+
+hostname: craftbox          # reachable as craftbox.local via mDNS
+
+interfaces:
+  # NICs are pinned by MAC so renamed interfaces don't break anything.
+  # Leave empty to auto-detect (first wireless NIC / first wired NIC).
+  wifi_mac: ""
+  ethernet_mac: ""
+
+ap:                         # ROADTRIP mode access point
+  ssid: CraftBox
+  channel: 0                # 2.4 GHz channel 1-13, 0 = auto
+  address: 10.42.1.1/24     # NUC address on the AP network (DHCP for clients)
+  country: US               # regulatory domain
+
+ethernet:                   # direct laptop connection, up in every mode
+  address: 10.42.0.1/24
+  share_internet: true      # NAT upstream Wi-Fi to Ethernet in SHARE mode
+
+fallback:
+  ssid: CraftBox-Recovery   # recovery AP; password is secrets.fallback_psk
+  verify_timeout: 45s       # how long a new network mode may take to come up
+  confirm_timeout: 120s     # confirm a risky change from the browser within this, or it reverts
+  recovery_flag: /boot/craftbox-recover   # touch this file to force recovery at boot
+
+management:
+  # The web UI and SSH are always allowed on the AP and Ethernet.
+  trusted_interfaces: [wg0] # extra trusted interfaces (e.g. WireGuard)
+  allow_on_upstream: false  # expose admin UI on home/Airbnb Wi-Fi (not recommended)
+
+minecraft:
+  dir: /srv/craftbox/minecraft
+  compose_file: /srv/craftbox/compose.yaml
+  port: 25565
+  expose_upstream: true     # let players on the home/Airbnb Wi-Fi join
+  # online_mode: false skips Mojang account checks. Only for trusted private
+  # networks with no Internet (e.g. ROADTRIP). See docs/offline.md.
+  online_mode: true
+
+backup:
+  dir: /srv/craftbox/backups
+  keep: 20
+
+web:
+  listen: ":80"
+
+state_dir: /var/lib/craftbox
