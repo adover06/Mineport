@@ -313,6 +313,10 @@ function joinPlate(mc, net) {
   const n = net && net.net;
   if (n && n.wifi && n.wifi.addr) alts.push([n.wifi.state === "ap" ? `on the “${n.wifi.ssid || "CraftBox"}” Wi-Fi` : `on “${n.wifi.ssid}”`, ip(n.wifi.addr)]);
   if (n && n.ethernet && n.ethernet.carrier && n.ethernet.addr) alts.push(["over Ethernet", ip(n.ethernet.addr)]);
+  // Whatever address this page was opened with reaches the Minecraft port
+  // too (e.g. a WireGuard address), so offer it first.
+  const here = location.hostname;
+  if (/^[0-9.]+$/.test(here) && !alts.some(([, a]) => a === here)) alts.unshift(["(the address of this page)", here]);
 
   let dot = "", label;
   if (!mc.container || !mc.container.exists) { label = "Server not installed"; dot = "bad"; }
@@ -337,10 +341,11 @@ function joinPlate(mc, net) {
 
   return h("section", { class: "plate", "aria-label": "How to join" },
     h("div", { class: "state" }, h("span", { class: "dot " + dot }), label),
+    h("div", { class: "plate-label", text: "Minecraft server address (Multiplayer → Add Server)" }),
     h("div", { class: "addr" }, host, port ? h("span", { class: "port", text: port }) : null),
     h("div", { class: "alts" },
-      alts.length ? ["If that address doesn't work, use ", alts.map(([where, a], i) => [i ? " or " : "", h("b", { text: a + port }), " " + where]), "."]
-        : "In Minecraft, choose Multiplayer → Add Server and enter this address."),
+      alts.length ? ["If that name doesn't work, use ", alts.map(([where, a], i) => [i ? " or " : "", h("b", { text: a + port }), " " + where]), ". This is for Minecraft, not the browser."]
+        : "Enter this in Minecraft, not the browser."),
     actions);
 }
 
