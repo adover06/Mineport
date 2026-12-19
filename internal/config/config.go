@@ -94,6 +94,10 @@ type Minecraft struct {
 type Backup struct {
 	Dir  string `yaml:"dir"`
 	Keep int    `yaml:"keep"`
+	// AutoEvery takes an automatic checkpoint of the world being played this
+	// often while players are online; 0 disables. KeepAuto of them are kept.
+	AutoEvery Duration `yaml:"auto_every"`
+	KeepAuto  int      `yaml:"keep_auto"`
 }
 
 type Web struct {
@@ -101,6 +105,9 @@ type Web struct {
 	// PasswordFile holds the admin password hash. It belongs to the
 	// unprivileged craftbox user; set it with `craftboxctl web passwd`.
 	PasswordFile string `yaml:"password_file"`
+	// ClientDir holds files players can download without logging in
+	// (the Prism Launcher pack) from http://<box>/join.html.
+	ClientDir string `yaml:"client_dir"`
 }
 
 // Secrets live in a separate root/craftbox-only file.
@@ -146,8 +153,8 @@ func Default() Config {
 			Port:        25565,
 			OnlineMode:  true,
 		},
-		Backup:   Backup{Dir: "/srv/craftbox/backups", Keep: 20},
-		Web:      Web{Listen: ":80", PasswordFile: "/var/lib/craftbox-web/admin.json"},
+		Backup:   Backup{Dir: "/srv/craftbox/backups", Keep: 20, AutoEvery: Duration{20 * time.Minute}, KeepAuto: 12},
+		Web:      Web{Listen: ":80", PasswordFile: "/var/lib/craftbox-web/admin.json", ClientDir: "/srv/craftbox/client"},
 		StateDir: "/var/lib/craftbox",
 	}
 }
@@ -205,7 +212,7 @@ func (c *Config) Validate() error {
 	for _, p := range []struct{ name, v string }{
 		{"minecraft.dir", c.Minecraft.Dir}, {"minecraft.compose_file", c.Minecraft.ComposeFile},
 		{"backup.dir", c.Backup.Dir}, {"state_dir", c.StateDir},
-		{"web.password_file", c.Web.PasswordFile},
+		{"web.password_file", c.Web.PasswordFile}, {"web.client_dir", c.Web.ClientDir},
 	} {
 		if !filepath.IsAbs(p.v) {
 			add(p.name, errors.New("must be an absolute path"))

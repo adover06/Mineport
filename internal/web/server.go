@@ -70,6 +70,9 @@ type Server struct {
 	Host      *sysinfo.Prober
 	Static    fs.FS
 	Info      Info
+	// ClientDir holds files players download from the public join page
+	// (the Prism Launcher pack). Empty disables it.
+	ClientDir string
 	Log       *slog.Logger
 }
 
@@ -116,6 +119,18 @@ func (s *Server) Handler() http.Handler {
 	api("POST /api/net/confirm", s.netConfirm)
 	api("POST /api/net/forget", s.netForget)
 	api("POST /api/net/trust", s.netTrust)
+
+	api("GET /api/guide", s.guide)
+	api("POST /api/guide/steps/{id}", s.guideStep)
+	api("POST /api/guide/locate", s.guideLocate)
+
+	api("GET /api/client-files", s.clientFiles)
+	api("PUT /api/client-files/{file}", s.uploadClientFile)
+	api("DELETE /api/client-files/{file}", s.deleteClientFile)
+
+	// Public, no login: the page players use to get set up.
+	mux.Handle("GET /api/public/join", s.guard(s.publicJoin))
+	mux.Handle("GET /files/{file}", s.guard(s.downloadClientFile))
 
 	mux.Handle("/api/", s.guard(func(w http.ResponseWriter, r *http.Request) error {
 		return httpErr(http.StatusNotFound, "no such endpoint")

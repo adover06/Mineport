@@ -146,9 +146,10 @@ func (s *Server) worlds(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) createWorld(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
-		Name string `json:"name"`
-		Seed string `json:"seed"`
-		Type string `json:"type"`
+		Name   string `json:"name"`
+		Seed   string `json:"seed"`
+		Type   string `json:"type"`
+		Preset string `json:"preset"`
 	}
 	if err := readJSON(r, &req); err != nil {
 		return err
@@ -156,7 +157,7 @@ func (s *Server) createWorld(w http.ResponseWriter, r *http.Request) error {
 	if req.Type == "" {
 		req.Type = "normal"
 	}
-	if err := s.MC.CreateWorld(req.Name, req.Seed, req.Type); err != nil {
+	if err := s.MC.CreateWorldPreset(req.Name, req.Seed, req.Type, req.Preset); err != nil {
 		return userErr(err)
 	}
 	return ok(w, nil)
@@ -202,9 +203,18 @@ func (s *Server) backupWorld(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	// Optional body {"label": "before the nether"} makes a named checkpoint.
+	var req struct {
+		Label string `json:"label"`
+	}
+	if r.ContentLength > 0 {
+		if err := readJSON(r, &req); err != nil {
+			return err
+		}
+	}
 	ctx, cancel := longCtx(r)
 	defer cancel()
-	b, err := s.MC.Backup(ctx, name)
+	b, err := s.MC.Checkpoint(ctx, name, req.Label, false)
 	if err != nil {
 		return userErr(err)
 	}

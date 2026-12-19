@@ -56,8 +56,14 @@ type Manager struct {
 	Log     *slog.Logger
 	Now     func() time.Time
 
+	// KeepAuto is how many automatic checkpoints to keep per world
+	// (default 12). Named checkpoints are never pruned automatically.
+	KeepAuto int
+
 	// ops serializes operations that touch world files or server state.
 	ops sync.Mutex
+	// metaMu serializes craftbox-world.json updates.
+	metaMu sync.Mutex
 }
 
 var (
@@ -66,7 +72,9 @@ var (
 	ErrNoSuchWorld  = errors.New("no such world")
 	ErrCurrentWorld = errors.New("that world is currently selected")
 	worldNameRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
-	backupNameRe    = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}-\d{8}-\d{6}\.tar\.gz$`)
+	// <world>-<YYYYmmdd-HHMMSS>[--<tag>].tar.gz; tag is "auto" or a
+	// checkpoint label slug.
+	backupNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}-\d{8}-\d{6}(--[a-z0-9][a-z0-9-]{0,39})?\.tar\.gz$`)
 )
 
 func ValidateWorldName(n string) error {
@@ -350,6 +358,7 @@ type World struct {
 	Modified  time.Time `json:"modified"`
 	Seed      string    `json:"seed,omitempty"`
 	Type      string    `json:"type,omitempty"`
+	Preset    string    `json:"preset,omitempty"`
 }
 
 type worldMeta struct {
@@ -410,11 +419,8 @@ func (m *Manager) Worlds() ([]World, error) {
 		_, err := os.Stat(filepath.Join(d, "level.dat"))
 		w.Generated = err == nil
 		w.SizeBytes, w.Modified = dirSize(d)
-		var meta worldMeta
-		if b, err := os.ReadFile(filepath.Join(d, metaFile)); err == nil {
-			json.Unmarshal(b, &meta)
-			w.Seed, w.Type = meta.Seed, meta.Type
-		}
+		meta := m.readMeta(e.Name())
+		w.Seed, w.Type, w.Preset = meta.Seed, meta.Type, meta.Preset
 		out = append(out, w)
 	}
 	return out, nil
@@ -423,6 +429,15 @@ func (m *Manager) Worlds() ([]World, error) {
 // CreateWorld registers a new world. Minecraft generates it the first time
 // it starts with this world selected.
 func (m *Manager) CreateWorld(name, seed, levelType string) error {
+	return m.CreateWorldPreset(name, seed, levelType, "")
+}
+
+// CreateWorldPreset creates a world; preset "roadtrip" makes it a road-trip
+// world (rules + starter kits, applied once the server runs it).
+func (m *Manager) CreateWorldPreset(name, seed, levelType, preset string) error {
+	if preset != "" && preset != PresetRoadtrip {
+		return errors.New("unknown world preset")
+	}
 	if err := ValidateWorldName(name); err != nil {
 		return err
 	}
@@ -447,7 +462,7 @@ func (m *Manager) CreateWorld(name, seed, levelType string) error {
 		}
 		return err
 	}
-	b, _ := json.MarshalIndent(worldMeta{Seed: seed, Type: levelType, Created: m.now()}, "", "  ")
+	b, _ := json.MarshalIndent(worldMetaV2{worldMeta: worldMeta{Seed: seed, Type: levelType, Created: m.now()}, Preset: preset}, "", "  ")
 	m.log().Info("minecraft world created", "world", name, "type", levelType)
 	return os.WriteFile(filepath.Join(d, metaFile), b, 0o640)
 }
@@ -522,6 +537,43 @@ type Backup struct {
 	File      string    `json:"file"`
 	SizeBytes int64     `json:"size_bytes"`
 	Created   time.Time `json:"created"`
+	Label     string    `json:"label,omitempty"` // checkpoint name, e.g. "before the nether"
+	Auto      bool      `json:"auto,omitempty"`  // made by the automatic timer
+}
+
+var labelSlugRe = regexp.MustCompile(`[^a-z0-9]+`)
+
+// labelSlug turns "Before the Nether!" into "before-the-nether".
+func labelSlug(label string) (string, error) {
+	s := strings.Trim(labelSlugRe.ReplaceAllString(strings.ToLower(label), "-"), "-")
+	if len(s) > 40 {
+		s = strings.Trim(s[:40], "-")
+	}
+	if label != "" && s == "" {
+		return "", errors.New("checkpoint name needs some letters or numbers")
+	}
+	if s == "auto" {
+		return "", errors.New(`"auto" is reserved`)
+	}
+	return s, nil
+}
+
+// Checkpoint is a named backup ("before the nether"), never auto-pruned.
+// auto=true makes a rolling automatic one instead.
+func (m *Manager) Checkpoint(ctx context.Context, name, label string, auto bool) (Backup, error) {
+	if err := ValidateWorldName(name); err != nil {
+		return Backup{}, err
+	}
+	tag, err := labelSlug(label)
+	if err != nil {
+		return Backup{}, err
+	}
+	if auto {
+		tag = "auto"
+	}
+	m.ops.Lock()
+	defer m.ops.Unlock()
+	return m.backupTagged(ctx, name, tag)
 }
 
 // Backup snapshots a world safely. If it is the live world, autosave is
@@ -536,6 +588,10 @@ func (m *Manager) Backup(ctx context.Context, name string) (Backup, error) {
 }
 
 func (m *Manager) backupLocked(ctx context.Context, name string) (Backup, error) {
+	return m.backupTagged(ctx, name, "")
+}
+
+func (m *Manager) backupTagged(ctx context.Context, name, tag string) (Backup, error) {
 	src := m.worldDir(name)
 	if _, err := os.Stat(src); err != nil {
 		return Backup{}, ErrNoSuchWorld
@@ -564,6 +620,9 @@ func (m *Manager) backupLocked(ctx context.Context, name string) (Backup, error)
 	}
 	ts := m.now().UTC()
 	file := fmt.Sprintf("%s-%s.tar.gz", name, ts.Format("20060102-150405"))
+	if tag != "" {
+		file = fmt.Sprintf("%s-%s--%s.tar.gz", name, ts.Format("20060102-150405"), tag)
+	}
 	final := filepath.Join(dir, file)
 	tmp, err := os.CreateTemp(dir, ".partial-*")
 	if err != nil {
@@ -585,19 +644,58 @@ func (m *Manager) backupLocked(ctx context.Context, name string) (Backup, error)
 	st, _ := os.Stat(final)
 	m.log().Info("minecraft backup created", "world", name, "file", file, "bytes", st.Size(), "live", live)
 	m.prune(name)
-	return Backup{World: name, File: file, SizeBytes: st.Size(), Created: ts}, nil
+	b := parseBackupName(name, file)
+	b.SizeBytes = st.Size()
+	return b, nil
 }
 
+// prune keeps the newest Keep plain backups and KeepAuto automatic ones.
+// Named checkpoints are only removed by hand.
 func (m *Manager) prune(name string) {
 	bs, err := m.Backups(name)
-	if err != nil || m.Keep <= 0 || len(bs) <= m.Keep {
+	if err != nil {
 		return
 	}
-	for _, b := range bs[m.Keep:] {
-		if err := os.Remove(filepath.Join(m.BackupDir, name, b.File)); err == nil {
-			m.log().Info("minecraft backup pruned", "file", b.File)
+	keepAuto := m.KeepAuto
+	if keepAuto <= 0 {
+		keepAuto = 12
+	}
+	var plain, auto int
+	for _, b := range bs {
+		drop := false
+		switch {
+		case b.Label != "":
+			continue
+		case b.Auto:
+			auto++
+			drop = auto > keepAuto
+		default:
+			plain++
+			drop = m.Keep > 0 && plain > m.Keep
+		}
+		if drop {
+			if err := os.Remove(filepath.Join(m.BackupDir, name, b.File)); err == nil {
+				m.log().Info("minecraft backup pruned", "file", b.File)
+			}
 		}
 	}
+}
+
+// parseBackupName reads world, time and tag from a backup file name.
+func parseBackupName(world, file string) Backup {
+	rest := strings.TrimSuffix(strings.TrimPrefix(file, world+"-"), ".tar.gz")
+	b := Backup{World: world, File: file}
+	if len(rest) >= 15 {
+		b.Created, _ = time.Parse("20060102-150405", rest[:15])
+		if tag, ok := strings.CutPrefix(rest[15:], "--"); ok {
+			if tag == "auto" {
+				b.Auto = true
+			} else {
+				b.Label = strings.ReplaceAll(tag, "-", " ")
+			}
+		}
+	}
+	return b
 }
 
 // Backups lists a world's backups, newest first.
@@ -621,8 +719,9 @@ func (m *Manager) Backups(name string) ([]Backup, error) {
 		if err != nil {
 			continue
 		}
-		ts, _ := time.Parse("20060102-150405", strings.TrimSuffix(strings.TrimPrefix(e.Name(), name+"-"), ".tar.gz"))
-		out = append(out, Backup{World: name, File: e.Name(), SizeBytes: info.Size(), Created: ts})
+		b := parseBackupName(name, e.Name())
+		b.SizeBytes = info.Size()
+		out = append(out, b)
 	}
 	slices.SortFunc(out, func(a, b Backup) int { return b.Created.Compare(a.Created) })
 	return out, nil

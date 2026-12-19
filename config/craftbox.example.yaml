@@ -42,12 +42,17 @@ minecraft:
 
 backup:
   dir: /srv/craftbox/backups
-  keep: 20
+  keep: 20                  # plain backups kept per world (named checkpoints are never auto-deleted)
+  auto_every: 20m           # automatic checkpoint while someone is playing (0 = off)
+  keep_auto: 12             # automatic checkpoints kept per world
 
 web:
   listen: ":80"
   # Admin password hash (owned by the craftbox user). Set or change it with:
   #   sudo -u craftbox craftboxctl web passwd
   password_file: /var/lib/craftbox-web/admin.json
+  # Files players download from http://<box>/join.html without logging in
+  # (the Prism Launcher pack built by tools/clientpack).
+  client_dir: /srv/craftbox/client
 
 state_dir: /var/lib/craftbox

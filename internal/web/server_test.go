@@ -121,14 +121,18 @@ func setup(t *testing.T, withPassword bool) *env {
 			t.Fatal(err)
 		}
 	}
+	os.MkdirAll(filepath.Join(root, "client"), 0o755)
+	os.WriteFile(filepath.Join(root, "client", "CraftBox-26.4.1.mrpack"), []byte("PK pack"), 0o644)
+	os.WriteFile(filepath.Join(root, "secret.mrpack"), []byte("outside"), 0o644)
 	logs := &bytes.Buffer{}
 	n := &fakeNet{}
 	s := &Server{
 		Passwords: pass, Sessions: &auth.Sessions{}, Limiter: &auth.Limiter{Free: 3},
 		MC: mc, Net: n, Host: &sysinfo.Prober{},
-		Static: fstest.MapFS{"index.html": {Data: []byte("<!doctype html>craftbox")}},
-		Info:   Info{Version: "test", Hostname: "craftbox"},
-		Log:    slog.New(slog.NewTextHandler(logs, nil)),
+		Static:    fstest.MapFS{"index.html": {Data: []byte("<!doctype html>craftbox")}},
+		Info:      Info{Version: "test", Hostname: "craftbox"},
+		ClientDir: filepath.Join(root, "client"),
+		Log:       slog.New(slog.NewTextHandler(logs, nil)),
 	}
 	srv := httptest.NewServer(s.Handler())
 	t.Cleanup(srv.Close)
@@ -450,5 +454,72 @@ func TestPowerStopsMinecraftFirst(t *testing.T) {
 	}
 	if code, _ := e.req(t, "POST", "/api/system/selfdestruct", nil); code != 404 {
 		t.Fatal(code)
+	}
+}
+
+func TestPublicJoinAndClientFiles(t *testing.T) {
+	e := setup(t, true)
+	code, out := e.req(t, "GET", "/api/public/join", nil)
+	if code != 200 || len(out["files"].([]any)) != 1 {
+		t.Fatal(code, out)
+	}
+	resp, _ := http.Get(e.srv.URL + "/files/CraftBox-26.4.1.mrpack")
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || string(b) != "PK pack" {
+		t.Fatal(resp.StatusCode, string(b))
+	}
+	for _, p := range []string{"/files/..%2fsecret.mrpack", "/files/secret.txt", "/files/.hidden.zip"} {
+		if r, _ := http.Get(e.srv.URL + p); r.StatusCode == 200 {
+			t.Errorf("%s served", p)
+		}
+	}
+	// Managing files needs a login.
+	if code, _ := e.req(t, "DELETE", "/api/client-files/CraftBox-26.4.1.mrpack", nil); code != 401 {
+		t.Fatal("unauthenticated delete", code)
+	}
+	e.login(t)
+	r, _ := http.NewRequest("PUT", e.srv.URL+"/api/client-files/new.zip", strings.NewReader("zipdata"))
+	r.Header.Set("X-CraftBox", "1")
+	resp, err := e.c.Do(r)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatal("upload", err, resp.StatusCode)
+	}
+	if code, out := e.req(t, "GET", "/api/client-files", nil); code != 200 || len(out["files"].([]any)) != 2 {
+		t.Fatal(code, out)
+	}
+	r, _ = http.NewRequest("PUT", e.srv.URL+"/api/client-files/evil.sh", strings.NewReader("x"))
+	r.Header.Set("X-CraftBox", "1")
+	if resp, _ := e.c.Do(r); resp.StatusCode != 400 {
+		t.Fatal("bad extension accepted", resp.StatusCode)
+	}
+}
+
+func TestGuideAndRoadtripWorld(t *testing.T) {
+	e := setup(t, true)
+	if code, _ := e.req(t, "GET", "/api/guide", nil); code != 401 {
+		t.Fatal(code)
+	}
+	e.login(t)
+	if code, out := e.req(t, "POST", "/api/worlds", map[string]string{"name": "trip", "preset": "roadtrip"}); code != 200 {
+		t.Fatal(code, out)
+	}
+	if code, _ := e.req(t, "POST", "/api/worlds", map[string]string{"name": "bad", "preset": "godmode"}); code != 400 {
+		t.Fatal("unknown preset accepted", code)
+	}
+	e.req(t, "POST", "/api/worlds/trip/select", nil)
+	code, out := e.req(t, "GET", "/api/guide", nil)
+	g := out["guide"].(map[string]any)
+	if code != 200 || g["preset"] != "roadtrip" || len(g["steps"].([]any)) < 6 {
+		t.Fatal(code, out)
+	}
+	if code, _ := e.req(t, "POST", "/api/guide/steps/pearls", map[string]bool{"done": true}); code != 200 {
+		t.Fatal(code)
+	}
+	if code, _ := e.req(t, "POST", "/api/guide/steps/nope", map[string]bool{"done": true}); code != 400 {
+		t.Fatal(code)
+	}
+	if code, out := e.req(t, "POST", "/api/worlds/trip/backup", map[string]string{"label": "Before the Nether"}); code != 200 || out["label"] != "before the nether" {
+		t.Fatal(code, out)
 	}
 }

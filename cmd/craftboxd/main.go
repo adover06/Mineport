@@ -61,7 +61,7 @@ func run(log *slog.Logger, cfgPath, sock, listen string) error {
 	hostname, _ := os.Hostname()
 	netc := netapi.Client{Socket: sock}
 	mc := &minecraft.Manager{
-		Dir: cfg.Minecraft.Dir, BackupDir: cfg.Backup.Dir, Keep: cfg.Backup.Keep,
+		Dir: cfg.Minecraft.Dir, BackupDir: cfg.Backup.Dir, Keep: cfg.Backup.Keep, KeepAuto: cfg.Backup.KeepAuto,
 		Life: netapi.MinecraftClient{Client: netc},
 		Console: minecraft.RCONConsole(cfg.Minecraft.Dir, func(ctx context.Context, addr, pw string) (minecraft.Console, error) {
 			return rcon.Dial(ctx, addr, pw)
@@ -83,6 +83,7 @@ func run(log *slog.Logger, cfgPath, sock, listen string) error {
 		Net:       netc,
 		Host:      &sysinfo.Prober{DiskPaths: []string{"/", cfg.Minecraft.Dir}},
 		Static:    webui.FS(),
+		ClientDir: cfg.Web.ClientDir,
 		Info: web.Info{
 			Version: version, Hostname: hostname, MCPort: cfg.Minecraft.Port,
 			ConfirmSeconds: int(cfg.Fallback.ConfirmTimeout.Seconds()),
@@ -100,24 +101,44 @@ func run(log *slog.Logger, cfgPath, sock, listen string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	// Announce the server in Minecraft's "LAN games" list. Readiness and MOTD
-	// are refreshed every 10 s rather than per packet (each check is an RCON
-	// round trip).
+	// Game loop (every 5 s): road-trip rules and starter kits, the LAN
+	// announcement's readiness/MOTD, and automatic checkpoints while people
+	// are playing.
 	var lanReady atomic.Bool
 	var lanMOTD atomic.Value
 	lanMOTD.Store("CraftBox")
 	go func() {
+		var lastAuto time.Time
+		playedSince := false
 		for {
-			c, cancel := context.WithTimeout(ctx, 5*time.Second)
-			lanReady.Store(mc.Status(c).Ready)
-			cancel()
+			c, cancel := context.WithTimeout(ctx, 20*time.Second)
+			st := mc.Status(c)
+			lanReady.Store(st.Ready)
 			if v, err := mc.Settings(); err == nil && v["motd"] != "" {
 				lanMOTD.Store(v["motd"])
+			}
+			mc.Tick(c, st)
+			cancel()
+			if st.Ready && len(st.Players) > 0 {
+				if lastAuto.IsZero() {
+					lastAuto = time.Now() // first checkpoint one interval after play starts
+				}
+				playedSince = true
+			}
+			if every := cfg.Backup.AutoEvery.Duration; every > 0 && playedSince && time.Since(lastAuto) >= every && st.World != "" {
+				bc, bcancel := context.WithTimeout(ctx, 10*time.Minute)
+				if b, err := mc.Checkpoint(bc, st.World, "", true); err != nil {
+					log.Error("automatic checkpoint failed", "world", st.World, "err", err)
+				} else {
+					log.Info("automatic checkpoint", "world", st.World, "file", b.File)
+				}
+				bcancel()
+				lastAuto, playedSince = time.Now(), len(st.Players) > 0
 			}
 			select {
 			case <-ctx.Done():
 				return
-			case <-time.After(10 * time.Second):
+			case <-time.After(5 * time.Second):
 			}
 		}
 	}()

@@ -105,6 +105,26 @@ function ask({ title, body, confirm, danger, typeToConfirm }) {
   });
 }
 
+// askText asks for one line of text; resolves to the text or null.
+function askText({ title, body, label, confirm, placeholder, maxlength }) {
+  const dlg = $("#dlg");
+  return new Promise((resolve) => {
+    const input = h("input", { type: "text", autocomplete: "off", placeholder: placeholder || "", maxlength: maxlength || "60" });
+    const yes = h("button", { class: "primary", type: "submit", text: confirm });
+    const no = h("button", { type: "button", text: "Cancel" });
+    const form = h("form", {}, h("h2", { text: title }), body ? h("p", { text: body }) : null,
+      h("div", { class: "field" }, h("label", { text: label }), input), h("div", { class: "row" }, no, yes));
+    let done = false;
+    const close = (v) => { if (done) return; done = true; dlg.close(); resolve(v); };
+    form.addEventListener("submit", (ev) => { ev.preventDefault(); close(input.value.trim()); });
+    no.onclick = () => close(null);
+    dlg.onclose = () => close(null);
+    fill(dlg, form);
+    dlg.showModal();
+    input.focus();
+  });
+}
+
 // readyMsg turns a start/restart/switch result into a truthful toast.
 const readyMsg = (prefix) => (st) => st && st.ready
   ? `${prefix} Ready: players can join now.`
@@ -136,6 +156,7 @@ const state = {
 
 const pages = {
   overview: { title: "Overview", render: renderOverview },
+  guide: { title: "Guide", render: renderGuide },
   minecraft: { title: "Server", render: renderMinecraft },
   worlds: { title: "Worlds", render: renderWorlds },
   network: { title: "Network", render: renderNetwork },
@@ -444,6 +465,93 @@ async function renderOverview(main) {
   pollStats(stats);
 }
 
+// ---------------------------------------------------------------- guide
+
+const DIM_NAMES = { "minecraft:overworld": "Overworld", "minecraft:the_nether": "Nether", "minecraft:the_end": "End" };
+
+async function renderGuide(main) {
+  head(main, "Road to the End", "Beat Minecraft together: get to the End and defeat the Ender Dragon.");
+  const body = h("div");
+  main.append(body);
+  const open = new Set(); // steps whose tips are expanded
+  let lastKey = "";
+
+  const draw = async (force) => {
+    let r;
+    try { r = await api("GET", "/api/guide"); } catch (e) { if (e.status !== 401) fill(body, h("div", { class: "notice bad", text: e.message })); return; }
+    const g = r.guide;
+    // Don't rebuild while nothing changed (keeps "Find it" results on screen).
+    const key = JSON.stringify([g.world, g.preset, g.kitted, g.steps.map((s) => [s.id, s.done]), r.players, r.ready]);
+    if (!force && key === lastKey) return;
+    lastKey = key;
+    const done = g.steps.filter((s) => s.done).length;
+    const next = g.steps.find((s) => !s.done);
+    const bar = h("div", { class: "bar" }, h("span"));
+    bar.firstChild.style.width = Math.round((done / g.steps.length) * 100) + "%";
+
+    const notices = [];
+    if (g.preset !== "roadtrip") {
+      notices.push(h("div", { class: "notice warn" },
+        h("p", {}, h("b", { text: `“${g.world}” isn't a road trip world. ` }), "The steps still apply, but there's no starter kit or easy rules. To start fresh, create a world with “Road trip world” ticked on the ", h("a", { href: "#/worlds", text: "Worlds" }), " page and play it.")));
+    } else {
+      const who = g.kitted.length ? `Starter kits delivered to ${g.kitted.join(", ")}.` : "Starter kits are handed out when each player first joins.";
+      notices.push(h("p", { class: "muted", text: who }));
+    }
+    if (!r.ready) notices.push(h("div", { class: "notice", text: "The server isn't running, so “Find it” won't work until it's started." }));
+
+    const players = r.players || [];
+    const steps = g.steps.map((s, i) => {
+      const cb = h("input", { type: "checkbox", checked: s.done, "aria-label": "Done: " + s.title });
+      cb.onchange = async () => {
+        if (!(await run(null, "", () => api("POST", `/api/guide/steps/${s.id}`, { done: cb.checked })))) cb.checked = !cb.checked;
+        draw(true);
+      };
+      const tips = h("ul", { class: "tips", hidden: !open.has(s.id) && !(next && next.id === s.id) }, s.tips.map((t) => h("li", { text: t })));
+      const more = h("button", { type: "button", class: "link", text: tips.hidden ? "Show tips" : "Hide tips" });
+      more.onclick = () => { tips.hidden = !tips.hidden; tips.hidden ? open.delete(s.id) : open.add(s.id); more.textContent = tips.hidden ? "Show tips" : "Hide tips"; };
+
+      let finder = null;
+      if (s.locate) {
+        const who = h("select", { "aria-label": "Measure from player" },
+          players.map((p) => h("option", { value: p, text: "near " + p })),
+          h("option", { value: "", text: "near the world centre" }));
+        const out = h("p", { class: "find-result", role: "status" });
+        const btn = h("button", { type: "button", text: "Find it" });
+        btn.onclick = async () => {
+          const res = await run(btn, "Searching…", () => api("POST", "/api/guide/locate", { target: s.locate, player: who.value }));
+          if (!res) return;
+          fill(out, "The nearest ", res.label, " is in the ", DIM_NAMES[res.dimension] || res.dimension, " at ",
+            h("b", { class: "num", text: `X ${res.x}, Z ${res.z}` }),
+            `, about ${res.distance} blocks ${res.from ? "from " + res.from + (res.dimension === "minecraft:the_nether" ? " (in Nether blocks)" : "") : "from the centre"}.`,
+            " Press F3 in game to see your own X and Z, or check the minimap.");
+        };
+        finder = h("div", { class: "row finder" }, btn, players.length ? who : null, out);
+      }
+      return h("li", { class: "step" + (s.done ? " done" : "") + (next && next.id === s.id ? " next" : "") },
+        h("div", { class: "step-head" },
+          h("label", { class: "check" }, cb, h("span", { class: "step-num", text: String(i + 1) }), h("span", { class: "step-title", text: s.title })),
+          s.auto ? h("span", { class: "tag soft", text: "done in game" }) : null,
+          next && next.id === s.id ? h("span", { class: "tag", text: "Next" }) : null),
+        h("p", { class: "step-goal", text: s.goal }),
+        tips, finder, h("div", {}, more));
+    });
+
+    const kit = h("details", { class: "kit" }, h("summary", { text: "What's in the starter kit" }),
+      h("ul", { class: "players" }, (r.kit || []).map((k) => h("li", { text: `${k.count > 1 ? k.count + " × " : ""}${k.id.replace("minecraft:", "").replaceAll("_", " ")}` }))));
+
+    fill(body,
+      h("div", { class: "panel" },
+        h("div", { class: "row spread" }, h("b", { text: `${done} of ${g.steps.length} done` }), h("span", { class: "muted", text: "World: " + g.world })),
+        bar),
+      notices,
+      h("ol", { class: "steps-list" }, steps),
+      g.preset === "roadtrip" ? kit : null,
+      h("p", { class: "muted small section", text: "Steps tick themselves when either of you does them in game. Tick or untick any step by hand; both of you see the same list. Save a checkpoint on the Worlds page before risky moves." }));
+  };
+  await draw(true);
+  every(5000, () => draw(false));
+}
+
 // ---------------------------------------------------------------- minecraft
 
 async function renderMinecraft(main) {
@@ -544,6 +652,42 @@ async function renderMinecraft(main) {
     });
   }
 
+  // player setup files (public join page)
+  const filesBox = h("div");
+  const drawFiles = async () => {
+    const r = await api("GET", "/api/client-files").catch(() => null);
+    if (!r) return;
+    fill(filesBox, r.files.length
+      ? h("ul", { class: "netlist" }, r.files.map((f) => {
+          const del = h("button", { type: "button", class: "danger", text: "Remove" });
+          del.onclick = async () => {
+            if (!(await ask({ title: `Remove ${f.name}?`, body: "Players will no longer be able to download it from the join page.", confirm: "Remove", danger: true }))) return;
+            if (await run(del, "…", () => api("DELETE", "/api/client-files/" + encodeURIComponent(f.name)), "Removed")) drawFiles();
+          };
+          return h("li", {}, h("span", {}, h("a", { href: "/files/" + encodeURIComponent(f.name), text: f.name }), h("span", { class: "muted small", text: " · " + bytes(f.size) })), del);
+        }))
+      : h("p", { class: "muted", text: "No files yet." }));
+  };
+  const upFile = h("input", { type: "file", accept: ".mrpack,.zip", "aria-label": "Pack file" });
+  const upBtn = h("button", { type: "button", text: "Upload" });
+  upBtn.onclick = async () => {
+    const f = upFile.files[0];
+    if (!f) return;
+    await run(upBtn, "Uploading…", async () => {
+      const res = await fetch("/api/client-files/" + encodeURIComponent(f.name), { method: "PUT", headers: { "X-CraftBox": "1" }, body: f });
+      if (!res.ok) throw new ApiError(res.status, ((await res.json().catch(() => ({}))).error) || res.statusText);
+    }, "Uploaded");
+    upFile.value = "";
+    drawFiles();
+  };
+  main.append(h("section", { class: "section" },
+    h("h2", { text: "Player setup" }),
+    h("p", {}, "Players open ", h("a", { href: "/join.html", target: "_blank", text: "http://" + (state.info.hostname || "craftbox") + ".local/join.html" }),
+      " (no password needed) to get the Prism Launcher pack and joining steps."),
+    filesBox,
+    h("div", { class: "row section" }, upFile, upBtn)));
+  drawFiles();
+
   // whitelist
   const who = h("input", { type: "text", placeholder: "Player name", "aria-label": "Player name", maxlength: "16", autocomplete: "off" });
   const add = h("button", { type: "button", text: "Add to whitelist" });
@@ -582,6 +726,13 @@ async function renderWorlds(main) {
       };
       const backup = h("button", { text: "Back up now" });
       backup.onclick = async () => { await run(backup, "Backing up…", () => api("POST", `/api/worlds/${w.name}/backup`), (b) => `Backup saved (${bytes(b.size_bytes)})`); if (!backupsRow.hidden) showBackups(w, backupsRow.firstChild); };
+      const cp = h("button", { text: "Save checkpoint" });
+      cp.onclick = async () => {
+        const label = await askText({ title: `Save a checkpoint of “${w.name}”`, body: "Named checkpoints are kept until you delete them, so you can always go back to this moment.", label: "Name", placeholder: "before the Nether", confirm: "Save checkpoint" });
+        if (!label) return;
+        await run(cp, "Saving…", () => api("POST", `/api/worlds/${w.name}/backup`, { label }), (b) => `Checkpoint “${b.label}” saved`);
+        if (!backupsRow.hidden) showBackups(w, backupsRow.firstChild);
+      };
       const hist = h("button", { text: "Backups" });
       hist.onclick = () => { backupsRow.hidden = !backupsRow.hidden; if (!backupsRow.hidden) showBackups(w, backupsRow.firstChild); };
       const dl = h("a", { class: "btn", href: `/api/worlds/${w.name}/export`, download: "", text: "Download" });
@@ -594,10 +745,11 @@ async function renderWorlds(main) {
       tr.append(
         h("td", {}, h("b", { text: w.name }), " ", w.current ? h("span", { class: "tag", text: "Playing" }) : null,
           !w.generated ? h("span", { class: "tag soft", text: "Not generated yet" }) : null,
+          w.preset === "roadtrip" ? h("span", { class: "tag soft", text: "Road trip" }) : null,
           w.type && w.type !== "normal" ? h("div", { class: "muted small", text: w.type.replace("_", " ") }) : null),
         h("td", { class: "num", text: bytes(w.size_bytes) }),
         h("td", { class: "muted small", text: w.modified ? when(w.modified) : "" }),
-        h("td", {}, h("div", { class: "row" }, play, backup, hist, dl, del)));
+        h("td", {}, h("div", { class: "row" }, play, cp, backup, hist, dl, del)));
       return [tr, backupsRow];
     });
     fill(list, h("div", { class: "scroll-x" }, h("table", {},
@@ -618,7 +770,9 @@ async function renderWorlds(main) {
         draw();
       };
       return h("li", {},
-        h("span", {}, when(b.created), h("span", { class: "muted small", text: " · " + bytes(b.size_bytes) })),
+        h("span", {}, b.label ? h("b", { text: b.label + " " }) : null, when(b.created),
+          b.auto ? h("span", { class: "tag soft", text: "auto" }) : null,
+          h("span", { class: "muted small", text: " · " + bytes(b.size_bytes) })),
         h("span", { class: "row" },
           h("a", { class: "btn", href: `/api/worlds/${w.name}/backups/${encodeURIComponent(b.file)}`, download: "", text: "Download" }),
           restore));
@@ -632,17 +786,21 @@ async function renderWorlds(main) {
   const seed = h("input", { type: "text", id: "w-seed", maxlength: "64", autocomplete: "off" });
   const type = h("select", { id: "w-type" },
     [["normal", "Normal"], ["flat", "Superflat"], ["large_biomes", "Large biomes"], ["amplified", "Amplified"]].map(([v, t]) => h("option", { value: v, text: t })));
+  const roadtrip = h("input", { type: "checkbox", id: "w-roadtrip", checked: true });
   const create = h("button", { class: "primary", type: "submit", text: "Create world" });
   const cform = h("form", { class: "panel" },
     h("div", { class: "grid" },
       h("div", { class: "field" }, h("label", { for: "w-name" }, "Name ", h("span", { class: "hint", text: "lowercase letters, numbers, - and _" })), name),
       h("div", { class: "field" }, h("label", { for: "w-seed" }, "Seed ", h("span", { class: "hint", text: "optional" })), seed),
       h("div", { class: "field" }, h("label", { for: "w-type", text: "Type" }), type)),
+    h("div", { class: "field" },
+      h("label", { class: "check", for: "w-roadtrip" }, roadtrip, "Road trip world (recommended)"),
+      h("p", { class: "hint", text: "Easy mode, you keep your items when you die, one person sleeping skips the night, no phantoms, and everyone starts with iron gear, food, blocks and a Nether portal kit. Follow it on the Guide page." })),
     h("p", { class: "muted small", text: "The world is generated the first time you play it." }),
     create);
   cform.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const r = await run(create, "Creating…", () => api("POST", "/api/worlds", { name: name.value, seed: seed.value, type: type.value }), `Created ${name.value}`);
+    const r = await run(create, "Creating…", () => api("POST", "/api/worlds", { name: name.value, seed: seed.value, type: type.value, preset: roadtrip.checked ? "roadtrip" : "" }), `Created ${name.value}`);
     if (r) { name.value = ""; seed.value = ""; draw(); }
   });
 

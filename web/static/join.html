@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0f0e">
+<title>Join CraftBox</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="join.js" defer></script>
+</head>
+<body>
+<main class="join">
+  <div class="plate">
+    <div class="brand"><span class="brand-block"></span>CraftBox</div>
+    <div class="plate-label">Server address</div>
+    <div class="addr" id="addr">craftbox.local</div>
+    <div class="alts" id="status">Checking the server…</div>
+  </div>
+
+  <section class="section">
+    <h2>Set up before the trip (needs Internet)</h2>
+    <ol class="setup">
+      <li><b>Install Prism Launcher</b> from <a href="https://prismlauncher.org" rel="noopener">prismlauncher.org</a>.</li>
+      <li><b>Sign in once:</b> in Prism, open Accounts and add your Microsoft account (the one that owns Minecraft).</li>
+      <li><b>Download the CraftBox pack</b> below, then in Prism choose <i>Add Instance → Import</i> and pick the file. Prism downloads the mods and the game.</li>
+      <li><b>Launch it once</b> at home so everything is downloaded. You'll see shaders and a minimap.</li>
+      <li><b>Join:</b> Multiplayer → <i>CraftBox</i> is already in your server list.</li>
+    </ol>
+    <div id="files" class="panel"><p class="muted">Loading files…</p></div>
+  </section>
+
+  <section class="section">
+    <h2>On the road</h2>
+    <p>Connect your laptop to the <b>CraftBox</b> Wi-Fi (ask whoever runs it for the password), or plug into its Ethernet port. Then open Prism and join <i>CraftBox</i>. If it doesn't show, add the server address above by hand, or use <b>10.42.1.1</b> on the Wi-Fi and <b>10.42.0.1</b> on the cable.</p>
+    <p class="muted">If the game is slow, turn shaders off: Esc → Options → Video Settings → Shader Packs → OFF.</p>
+  </section>
+
+  <section class="section">
+    <h2>Controls</h2>
+    <table class="controls"><tbody>
+      <tr><th>W A S D</th><td>Walk · Space jumps · Shift sneaks (won't fall off edges)</td></tr>
+      <tr><th>Mouse</th><td>Look · Left click mines/attacks · Right click places/uses/eats</td></tr>
+      <tr><th>E</th><td>Inventory (crafting grid is in there too)</td></tr>
+      <tr><th>1–9 / scroll</th><td>Pick the item in your hand</td></tr>
+      <tr><th>Q</th><td>Drop the held item (that's how you give things to each other)</td></tr>
+      <tr><th>T</th><td>Chat</td></tr>
+      <tr><th>F3</th><td>Shows your coordinates (X and Z are what the guide's "Find it" gives you)</td></tr>
+      <tr><th>F5</th><td>Third-person camera</td></tr>
+      <tr><th>Esc</th><td>Menu and settings</td></tr>
+    </tbody></table>
+  </section>
+</main>
+</body>
+</html>

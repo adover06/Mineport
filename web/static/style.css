@@ -276,3 +276,40 @@ dialog .row { margin-top: 1.25rem; justify-content: flex-end; }
 input::placeholder { color: #55645c; }
 select option { background: var(--panel); }
 .stat .label { letter-spacing: .01em; }
+
+/* ---------- guide ---------- */
+.steps-list { list-style: none; padding: 0; margin: 1.25rem 0 0; counter-reset: none; }
+.step {
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+  padding: .9rem 1.1rem; margin-bottom: .6rem;
+}
+.step.next { border-color: var(--moss); box-shadow: 0 0 0 1px var(--moss), 0 0 18px rgba(92,184,58,.12); }
+.step.done { opacity: .62; }
+.step.done .step-title { text-decoration: line-through; text-decoration-color: var(--ink-2); }
+.step-head { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+.step-head .check { margin: 0; font-weight: 700; font-size: 1.05rem; font-family: var(--round); }
+.step-num {
+  display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 4px;
+  background: var(--panel-2); border: 1px solid var(--line-2); font: 700 .85rem var(--mono); color: var(--ink-2);
+}
+.step.next .step-num { background: var(--moss-deep); color: #fff; border-color: var(--moss); }
+.step-goal { margin: .45rem 0 .35rem 2.95rem; }
+.step .tips { margin: .2rem 0 .5rem 2.95rem; padding-left: 1.1rem; color: var(--ink-2); }
+.step .tips li { margin-bottom: .25rem; }
+.step > div:last-child { margin-left: 2.95rem; }
+.finder { margin: .5rem 0 .4rem 2.95rem; }
+.finder select { width: auto; }
+.find-result { margin: 0; flex: 1 1 100%; color: var(--ink); }
+.kit { margin-top: 1rem; }
+.kit summary { cursor: pointer; font-weight: 600; margin-bottom: .6rem; }
+@media (max-width: 860px) {
+  .step-goal, .step .tips, .finder, .step > div:last-child { margin-left: 0; }
+}
+
+/* ---------- public join page ---------- */
+.join { max-width: 46rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
+.join .brand { padding: 0 0 .25rem; }
+.setup { padding-left: 1.3rem; }
+.setup li { margin-bottom: .55rem; }
+.controls th { color: var(--ink); font-family: var(--mono); white-space: nowrap; width: 9rem; }
+a.btn.primary-link { background: var(--moss-deep); border-color: var(--moss); color: #fff; }

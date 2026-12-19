@@ -78,6 +78,7 @@ id craftbox >/dev/null 2>&1 || useradd --system --gid craftbox --home-dir /srv/c
 CB_UID=$(id -u craftbox); CB_GID=$(getent group craftbox | cut -d: -f3)
 install -d -m 0755 -o root -g root /etc/craftbox /srv/craftbox
 install -d -m 0750 -o craftbox -g craftbox /srv/craftbox/minecraft /srv/craftbox/backups
+install -d -m 0755 -o craftbox -g craftbox /srv/craftbox/client
 install -d -m 0700 -o root -g root /var/lib/craftbox /var/lib/craftbox/backup
 install -d -m 0700 -o craftbox -g craftbox /var/lib/craftbox-web
 if [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
@@ -198,6 +199,17 @@ COUNTRY=$(awk '/^ *country:/{print $2; exit}' /etc/craftbox/craftbox.yaml)
 COUNTRY=${COUNTRY:-US}
 echo "options cfg80211 ieee80211_regdom=$COUNTRY" > /etc/modprobe.d/craftbox-regdom.conf
 iw reg set "$COUNTRY" 2>/dev/null || true
+# Publish IPv4 only: Java clients often fail on the link-local IPv6
+# address and time out instead of falling back to IPv4.
+AV=/etc/avahi/avahi-daemon.conf
+if [ -f "$AV" ]; then
+  sed -i 's/^#\?use-ipv6=.*/use-ipv6=no/' "$AV"
+  if grep -q '^#\?publish-aaaa-on-ipv4' "$AV"; then
+    sed -i 's/^#\?publish-aaaa-on-ipv4=.*/publish-aaaa-on-ipv4=no/' "$AV"
+  else
+    sed -i '/^\[publish\]/a publish-aaaa-on-ipv4=no' "$AV"
+  fi
+fi
 systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
 systemctl restart avahi-daemon || true
 ok "$HOSTNAME_WANT.local, Wi-Fi region $COUNTRY"

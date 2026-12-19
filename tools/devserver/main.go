@@ -72,6 +72,17 @@ func (console) Exec(_ context.Context, cmd string) (string, error) {
 	switch {
 	case cmd == "list":
 		return "There are 3 of a max of 10 players online: Steve, Alex, Sunny_Builds", nil
+	case strings.HasPrefix(cmd, "gamerule "):
+		f := strings.Fields(cmd)
+		return "Game rule " + f[1] + " is now set to: " + f[2], nil
+	case strings.HasPrefix(cmd, "give "):
+		return "Gave 1 [item] to " + strings.Fields(cmd)[1], nil
+	case strings.HasSuffix(cmd, " Pos"):
+		return "x has the following entity data: [120.5d, 70.0d, -340.2d]", nil
+	case strings.HasSuffix(cmd, " Dimension"):
+		return `x has the following entity data: "minecraft:overworld"`, nil
+	case strings.Contains(cmd, "locate structure"):
+		return "The nearest minecraft:thing is at [184, ~, -96] (212 blocks away)", nil
 	case strings.HasPrefix(cmd, "whitelist add"):
 		return "Added " + strings.TrimPrefix(cmd, "whitelist add ") + " to the whitelist", nil
 	}
@@ -118,12 +129,20 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	root, _ := os.MkdirTemp("", "craftbox-dev-")
 	mcDir := filepath.Join(root, "minecraft")
+	os.MkdirAll(filepath.Join(mcDir, "worlds", "trip", "players", "advancements"), 0o755)
+	os.WriteFile(filepath.Join(mcDir, "worlds", "trip", "craftbox-world.json"), []byte(`{"preset":"roadtrip","type":"normal"}`), 0o644)
+	os.WriteFile(filepath.Join(mcDir, "worlds", "trip", "players", "advancements", "a.json"), []byte(`{"minecraft:story/enter_the_nether":{"done":true}}`), 0o644)
+	clientDir := filepath.Join(root, "client")
+	os.MkdirAll(clientDir, 0o755)
+	if b, err := os.ReadFile("dist/CraftBox-26.4.1.mrpack"); err == nil {
+		os.WriteFile(filepath.Join(clientDir, "CraftBox-26.4.1.mrpack"), b, 0o644)
+	}
 	for _, w := range []string{"world", "island"} {
 		os.MkdirAll(filepath.Join(mcDir, "worlds", w), 0o755)
 		os.WriteFile(filepath.Join(mcDir, "worlds", w, "level.dat"), make([]byte, 2048), 0o644)
 	}
 	os.MkdirAll(filepath.Join(mcDir, "logs"), 0o755)
-	os.WriteFile(filepath.Join(mcDir, "server.properties"), []byte("motd=Road trip server\nlevel-name=worlds/world\ndifficulty=easy\ngamemode=survival\nmax-players=10\npvp=true\nwhite-list=false\nrcon.password=dev\n"), 0o644)
+	os.WriteFile(filepath.Join(mcDir, "server.properties"), []byte("motd=Road trip server\nlevel-name=worlds/trip\ndifficulty=easy\ngamemode=survival\nmax-players=10\npvp=true\nwhite-list=false\nrcon.password=dev\n"), 0o644)
 	os.WriteFile(filepath.Join(mcDir, "logs", "latest.log"), []byte(
 		"[18:01:02] [Server thread/INFO]: Starting minecraft server version 26.4.1\n"+
 			"[18:01:05] [Server thread/INFO]: Done (3.2s)! For help, type \"help\"\n"+
@@ -178,7 +197,14 @@ func main() {
 
 	s := &web.Server{Passwords: pf, Sessions: &auth.Sessions{}, Limiter: &auth.Limiter{},
 		MC: mgr, Net: nc, Host: &sysinfo.Prober{DiskPaths: []string{"/"}}, Static: webui.FS(),
-		Info: web.Info{Version: "dev", Hostname: "craftbox", MCPort: 25565, ConfirmSeconds: 120}, Log: log}
+		Info: web.Info{Version: "dev", Hostname: "craftbox", MCPort: 25565, ConfirmSeconds: 120}, Log: log,
+		ClientDir: clientDir}
+	go func() {
+		for {
+			mgr.Tick(context.Background(), mgr.Status(context.Background()))
+			time.Sleep(3 * time.Second)
+		}
+	}()
 	fmt.Printf("dev dashboard: http://%s  (password in %s)\n", *listen, pwFile)
 	panic(http.ListenAndServe(*listen, s.Handler()))
 }
