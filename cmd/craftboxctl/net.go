@@ -117,9 +117,6 @@ func cmdNetRemote(op string, args []string) error {
 			fmt.Printf("\nConfirm before %s from a new session, or it reverts:\n  craftboxctl net confirm %s\n",
 				r.ConfirmBy.Format("15:04:05"), r.TxID)
 		}
-		if r.Error != "" {
-			fmt.Println("error:", r.Error)
-		}
 	default:
 		fmt.Println("ok")
 	}
