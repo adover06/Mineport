@@ -20,7 +20,8 @@ boundary, and [docs/hardware.md](docs/hardware.md) for the target hardware surve
 | 5. NetworkManager backend, firewall, netd, migration | done; verified on the NUC incl. unconfirmed-change revert and reboot |
 | 6. Minecraft (Docker Compose) | done; running Java 26.4.1 on the NUC (`craftboxctl mc`) |
 | 7. Web UI | done; `craftboxd` on port 80 (`http://<box>/`) |
-| 8–10. Installer, review, docs | planned |
+| 8. Installer, pinning, discovery | done except a final installer re-run on the NUC (`make dist`, `sudo ./install.sh`) |
+| 9–10. Review, docs | planned |
 
 ## Development
 
@@ -30,7 +31,25 @@ make race      # tests with the race detector
 make vet       # vet for host and linux/amd64
 make linux     # static binaries in dist/linux-amd64/
 go run ./tools/devserver   # dashboard on http://127.0.0.1:8080 with simulated network/Minecraft
+make deploy    # update the dashboard on the NUC (HOST=user@host NUC_KEY=~/.ssh/key)
+make deploy-all  # also the root network helper (re-applies network + firewall)
+make dist      # release tarball for a fresh install
 ```
+
+## Install on a fresh NUC
+
+```sh
+make dist                                   # on your computer
+scp dist/craftbox-*.tar.gz nuc:             # copy it over
+tar xzf craftbox-*.tar.gz && cd craftbox-*/
+sudo ./install.sh                           # asks for the Minecraft EULA and an admin password
+```
+
+The installer needs Internet once (packages, the Minecraft server jar, the
+Docker image). Afterwards everything runs offline. Re-running it never
+overwrites settings, passwords or worlds. It does not touch how the NUC
+connects to the network; the one-time Wi-Fi hand-over to NetworkManager is
+`sudo craftbox-migrate-wifi` (see docs/recovery.md first).
 
 ## Try it on the NUC (read-only)
 

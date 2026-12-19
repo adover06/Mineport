@@ -76,9 +76,27 @@ commands as root.
   offline.
 - Every network change from the UI is *provisional*: the browser must
   confirm it within `fallback.confirm_timeout`, or netd reverts it.
-- Plain HTTP only: the dashboard is reachable only on CraftBox's own AP,
-  Ethernet and `wg0`, never from upstream Wi-Fi unless
-  `management.allow_on_upstream` is set.
+- Plain HTTP only. The dashboard is reachable on CraftBox's own AP, Ethernet,
+  `wg0`, and upstream Wi-Fi networks the owner has marked **trusted**
+  ("This is my network" in the UI, `craftboxctl net trust -ssid …`). The
+  trusted list is `/var/lib/craftbox/trusted-networks.json` (root, 0600).
+  When joining any network the firewall is first applied as untrusted; admin
+  ports open only after the join, once the SSID has been checked against the
+  list. `management.allow_on_upstream: true` trusts every network.
+
+## Discovery
+
+- Host name `craftbox` → `craftbox.local` via Avahi, which also advertises
+  `_http._tcp` (dashboard) and `_minecraft._tcp` (25565).
+- craftboxd sends Minecraft's own LAN-discovery packets
+  (`224.0.2.60:4445`) every 1.5 s while the server is ready, so the server
+  shows up under Multiplayer → LAN games without typing an address.
+
+## Offline operation
+
+The Minecraft server runs a pinned jar (`TYPE=CUSTOM`) in an image pinned
+by digest, started with `--pull never`, so starting or switching worlds
+never needs the Internet. See docs/minecraft.md, "Updating Minecraft".
 
 ## Network modes
 

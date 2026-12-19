@@ -32,7 +32,8 @@ const mcUsage = `usage: craftboxctl mc COMMAND   (run as the craftbox user: sudo
   backup NAME | backups NAME
   restore NAME FILE
   export NAME OUT.tar.gz
-  import NAME IN.zip|IN.tar.gz`
+  import NAME IN.zip|IN.tar.gz
+  fetch-server VERSION [-dir DIR]     download + verify the official server jar (installer; needs Internet)`
 
 func newManager() (*minecraft.Manager, error) {
 	cfg, err := config.Load(config.DefaultPath)
@@ -58,6 +59,27 @@ func printJSON(v any) error {
 func cmdMC(args []string) error {
 	if len(args) < 1 {
 		return fmt.Errorf("%s", mcUsage)
+	}
+	if args[0] == "fetch-server" {
+		fs := flag.NewFlagSet("fetch-server", flag.ExitOnError)
+		dir := fs.String("dir", "", "directory (default: minecraft.dir from the config)")
+		fs.Parse(args[1:])
+		if fs.NArg() != 1 {
+			return fmt.Errorf("usage: craftboxctl mc fetch-server VERSION [-dir DIR]")
+		}
+		if *dir == "" {
+			cfg, err := config.Load(config.DefaultPath)
+			if err != nil {
+				return err
+			}
+			*dir = cfg.Minecraft.Dir
+		}
+		p, err := minecraft.FetchServer(context.Background(), nil, minecraft.ManifestURL, fs.Arg(0), *dir)
+		if err != nil {
+			return err
+		}
+		fmt.Println(p)
+		return nil
 	}
 	m, err := newManager()
 	if err != nil {

@@ -78,3 +78,11 @@ DHCP on all interfaces again.
 | `/var/lib/craftbox/backup/` | pre-CraftBox network configuration |
 | `/etc/NetworkManager/conf.d/90-craftbox.conf` | interfaces NetworkManager must ignore (wg*, docker*) |
 | `/etc/modprobe.d/craftbox-regdom.conf` | Wi-Fi regulatory domain |
+
+## Settings backups
+
+`sudo craftbox-config-backup` saves CraftBox's own settings (config, Wi-Fi
+passwords, trusted networks, admin password hash, NetworkManager profiles,
+Minecraft settings, whitelist) to `/var/lib/craftbox/backup/config-*.tar.gz`
+(root only, newest 10 kept). The installer runs it before changing anything.
+Worlds are backed up separately from the dashboard.
