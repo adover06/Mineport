@@ -90,3 +90,21 @@ CraftBox never changes this setting on its own.
 
 The installer sets `EULA=TRUE` in `minecraft.env`. Running the server means you
 accept the [Minecraft EULA](https://aka.ms/MinecraftEULA).
+
+## Updating Minecraft (needs Internet)
+
+The server is pinned so it starts offline: `minecraft.env` runs one exact
+jar (`TYPE=CUSTOM`, `CUSTOM_SERVER=/data/minecraft_server.<version>.jar`) and
+`/srv/craftbox/.env` pins the Docker image by digest. Nothing is downloaded
+when the server starts.
+
+To move to a new version while on home Wi-Fi:
+
+1. Back up every world (dashboard → Worlds → Back up now). Worlds opened in a
+   newer version can't be opened by an older one.
+2. Download the new server jar from Mojang into `/srv/craftbox/minecraft/`
+   as `minecraft_server.<version>.jar` (owned by `craftbox`).
+3. Change `CUSTOM_SERVER` in `/srv/craftbox/minecraft.env` to the new file.
+4. Optionally `sudo docker pull itzg/minecraft-server:latest` and put its new
+   digest in `/srv/craftbox/.env`.
+5. Restart the server from the dashboard. Players need the same game version.
