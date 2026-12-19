@@ -1,0 +1,9 @@
+/bin/
+/dist/
+*.test
+*.out
+coverage.*
+# never commit secrets or local configs
+secrets.yaml
+*.local.yaml
+.env
