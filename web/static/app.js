@@ -685,8 +685,8 @@ async function renderWorlds(main) {
 
 const MODES = {
   ROADTRIP: { name: "Road trip", blurb: "CraftBox makes its own Wi-Fi. No Internet needed; players join its network." },
-  CLIENT: { name: "Home Wi-Fi", blurb: "CraftBox joins your Wi-Fi. A laptop plugged into its Ethernet port can reach CraftBox, but gets no Internet from it." },
-  SHARE: { name: "Share Wi-Fi", blurb: "Same as Home Wi-Fi, plus a laptop plugged into the Ethernet port gets Internet through CraftBox. Useful when only one device can sign in to the Wi-Fi." },
+  CLIENT: { name: "Join Wi-Fi", blurb: "CraftBox is on an existing Wi-Fi network. The Ethernet port doesn't get Internet." },
+  SHARE: { name: "Join Wi-Fi", blurb: "CraftBox is on an existing Wi-Fi network and shares its Internet with the Ethernet port." },
   FALLBACK: { name: "Recovery", blurb: "Emergency Wi-Fi network for fixing settings." },
 };
 const modeName = (m) => (MODES[m] ? MODES[m].name : m === "UNKNOWN" ? "Not managed yet" : m || "Unknown");
@@ -714,13 +714,23 @@ async function renderNetwork(main) {
       n.sharing ? h("tr", {}, h("th", { text: "Sharing" }), h("td", { text: "Internet is shared to the Ethernet port" })) : null))));
 
   // change mode
-  const choice = { mode: null, ssid: "", psk: "" };
-  const radios = ["ROADTRIP", "CLIENT", "SHARE"].map((m) => {
-    const r = h("input", { type: "radio", name: "mode", value: m });
-    r.onchange = () => { choice.mode = m; drawDetails(); };
-    return h("label", { class: "mode" + (st.mode === m ? " is-current" : "") }, r,
-      h("h3", {}, MODES[m].name, st.mode === m ? h("span", { class: "tag soft", text: "Current" }) : null),
-      h("p", { text: MODES[m].blurb }));
+  // Two choices in the UI. "Join Wi-Fi" maps to CLIENT or SHARE depending on
+  // the sharing checkbox (ticked by default; kept off if it is off now).
+  const choice = {
+    kind: null, ssid: "", psk: "", share: st.mode !== "CLIENT",
+    get mode() { return this.kind === "JOIN" ? (this.share ? "SHARE" : "CLIENT") : this.kind; },
+  };
+  const isJoin = st.mode === "CLIENT" || st.mode === "SHARE";
+  const cards = [
+    ["ROADTRIP", "Road trip", "CraftBox makes its own Wi-Fi network. No Internet needed; players join it directly.", st.mode === "ROADTRIP"],
+    ["JOIN", "Join Wi-Fi", "CraftBox joins an existing Wi-Fi network, like at home or a rental. Players use that network.", isJoin],
+  ];
+  const radios = cards.map(([k, name, blurb, current]) => {
+    const r = h("input", { type: "radio", name: "mode", value: k });
+    r.onchange = () => { choice.kind = k; drawDetails(); };
+    return h("label", { class: "mode" + (current ? " is-current" : "") }, r,
+      h("h3", {}, name, current ? h("span", { class: "tag soft", text: "Current" }) : null),
+      h("p", { text: blurb }));
   });
   const details = h("div", { class: "section" });
   const planOut = h("div");
@@ -733,7 +743,7 @@ async function renderNetwork(main) {
 
   function drawDetails() {
     fill(planOut, );
-    const needs = choice.mode === "CLIENT" || choice.mode === "SHARE";
+    const needs = choice.kind === "JOIN";
     const parts = [];
     if (needs) {
       const ssid = h("input", { type: "text", id: "n-ssid", maxlength: "32", autocomplete: "off", value: choice.ssid });
@@ -755,13 +765,20 @@ async function renderNetwork(main) {
       parts.push(
         h("div", { class: "row" }, scan), nets,
         h("div", { class: "field section" }, h("label", { for: "n-ssid", text: "Network name" }), ssid),
-        h("div", { class: "field" }, h("label", { for: "n-psk" }, "Password ", h("span", { class: "hint", text: "leave empty for open networks or ones CraftBox already knows" })), psk));
+        h("div", { class: "field" }, h("label", { for: "n-psk" }, "Password ", h("span", { class: "hint", text: "leave empty for open networks or ones CraftBox already knows" })), psk),
+        (() => {
+          const cb = h("input", { type: "checkbox", id: "n-share", checked: choice.share });
+          cb.onchange = () => { choice.share = cb.checked; };
+          return h("div", { class: "field" },
+            h("label", { class: "check", for: "n-share" }, cb, "Share Internet with the Ethernet port"),
+            h("p", { class: "hint", text: "A laptop plugged into CraftBox gets Internet too. Turn off if you don't want devices on the cable online." }));
+        })());
     }
     if (choice.mode === "ROADTRIP" && state.wifi) {
       parts.push(h("p", {}, "Players will join ", h("b", { text: `“${state.wifi.ap_ssid}”` }), " with password ", h("span", { class: "secret", text: state.wifi.ap_psk }), "."));
     }
     const preview = h("button", { type: "button", text: "Preview changes" });
-    const go = h("button", { type: "button", class: "primary", text: `Switch to ${MODES[choice.mode].name}` });
+    const go = h("button", { type: "button", class: "primary", text: choice.kind === "JOIN" ? "Join this network" : "Switch to Road trip" });
     const req = () => ({ mode: choice.mode, ssid: needs ? choice.ssid.trim() : "", psk: needs ? choice.psk : "" });
     preview.onclick = async () => {
       const r = await run(preview, "Checking…", () => api("POST", "/api/net/plan", req()));
@@ -771,7 +788,7 @@ async function renderNetwork(main) {
     };
     go.onclick = async () => {
       const body = [
-        h("p", { text: `CraftBox will switch to ${MODES[choice.mode].name}${needs ? ` and join “${choice.ssid}”` : ""}.` }),
+        h("p", { text: needs ? `CraftBox will join “${choice.ssid}”${choice.share ? " and share its Internet with the Ethernet port" : ""}.` : "CraftBox will start its own Wi-Fi network." }),
         h("p", { text: reconnectHelp(choice.mode).replace("Lost connection. ", "If this page stops responding: ") }),
       ];
       if (!(await ask({ title: "Switch network?", body, confirm: "Switch now" }))) return;
