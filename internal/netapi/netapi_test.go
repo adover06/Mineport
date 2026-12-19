@@ -21,7 +21,13 @@ type handler struct {
 	ctl, plan *netctl.Controller
 	forgot    string
 	mc        fakeMC
+	power     Op
 }
+
+func (h *handler) WifiInfo() WifiInfo {
+	return WifiInfo{APSSID: "CraftBox", APPSK: "ap-secret-1", RecoverySSID: "CraftBox-Recovery", RecoveryPSK: "rec-secret-1"}
+}
+func (h *handler) Power(a Op) error { h.power = a; return nil }
 
 func (h *handler) Controller() *netctl.Controller { return h.ctl }
 func (h *handler) Planner() *netctl.Controller    { return h.plan }
@@ -38,6 +44,18 @@ func (f *fakeMC) Stop(context.Context) error    { f.running = false; return nil 
 func (f *fakeMC) Restart(context.Context) error { f.running = true; return nil }
 func (f *fakeMC) State(context.Context) (container.State, error) {
 	return container.State{Exists: true, Running: f.running}, nil
+}
+
+func TestWifiInfoAndPower(t *testing.T) {
+	c, _, h := setup(t)
+	ctx := context.Background()
+	r, err := c.Do(ctx, Request{Op: OpWifiInfo})
+	if err != nil || r.Wifi == nil || r.Wifi.APPSK != "ap-secret-1" {
+		t.Fatal(r, err)
+	}
+	if _, err := c.Do(ctx, Request{Op: OpReboot}); err != nil || h.power != OpReboot {
+		t.Fatal(err, h.power)
+	}
 }
 
 func TestMinecraftOverSocket(t *testing.T) {

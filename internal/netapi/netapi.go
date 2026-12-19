@@ -41,7 +41,26 @@ const (
 	OpMCStop    Op = "mc_stop"
 	OpMCRestart Op = "mc_restart"
 	OpMCState   Op = "mc_state"
+
+	// OpWifiInfo returns the AP and recovery AP names and passwords so the
+	// authenticated admin can see them in the web UI. The socket is limited
+	// to root and the craftbox group.
+	OpWifiInfo Op = "wifi_info"
+
+	// Power: fixed systemctl invocations, run shortly after replying.
+	OpReboot   Op = "reboot"
+	OpPoweroff Op = "poweroff"
 )
+
+// WifiInfo describes the networks CraftBox broadcasts itself.
+type WifiInfo struct {
+	APSSID       string `json:"ap_ssid"`
+	APPSK        string `json:"ap_psk"`
+	APAddress    string `json:"ap_address"`
+	RecoverySSID string `json:"recovery_ssid"`
+	RecoveryPSK  string `json:"recovery_psk"`
+	EthAddress   string `json:"eth_address"`
+}
 
 type Request struct {
 	Op          Op          `json:"op"`
@@ -65,6 +84,7 @@ type Response struct {
 	Scan   []nm.ScanResult  `json:"scan,omitempty"`
 	Result *netctl.Result   `json:"result,omitempty"`
 	MC     *container.State `json:"mc,omitempty"`
+	Wifi   *WifiInfo        `json:"wifi,omitempty"`
 }
 
 // Handler is what the server needs from netd.
@@ -74,6 +94,9 @@ type Handler interface {
 	Scan(ctx context.Context) ([]nm.ScanResult, error)
 	Forget(ctx context.Context, ssid string) error
 	Minecraft() Container
+	WifiInfo() WifiInfo
+	// Power schedules a reboot ("reboot") or shutdown ("poweroff").
+	Power(action Op) error
 }
 
 // Container is the Minecraft container lifecycle.
@@ -162,6 +185,14 @@ func dispatch(ctx context.Context, h Handler, req Request) Response {
 		return Response{OK: true}
 	case OpMCStart, OpMCStop, OpMCRestart, OpMCState:
 		return mcOp(ctx, h.Minecraft(), req.Op)
+	case OpWifiInfo:
+		wi := h.WifiInfo()
+		return Response{OK: true, Wifi: &wi}
+	case OpReboot, OpPoweroff:
+		if err := h.Power(req.Op); err != nil {
+			return Response{Error: err.Error()}
+		}
+		return Response{OK: true}
 	}
 	return Response{Error: fmt.Sprintf("unknown operation %q", req.Op)}
 }

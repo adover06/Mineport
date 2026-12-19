@@ -3,7 +3,7 @@
 // Two files are used:
 //
 //	/etc/craftbox/craftbox.yaml  (0644/0640) – non-secret settings
-//	/etc/craftbox/secrets.yaml   (0600)      – AP password, admin password hash
+//	/etc/craftbox/secrets.yaml   (0600)      – Wi-Fi AP passwords (root only)
 //
 // Neither file lives in the Git repository; config/craftbox.example.yaml is a
 // documented template.
@@ -98,13 +98,15 @@ type Backup struct {
 
 type Web struct {
 	Listen string `yaml:"listen"` // e.g. ":80"
+	// PasswordFile holds the admin password hash. It belongs to the
+	// unprivileged craftbox user; set it with `craftboxctl web passwd`.
+	PasswordFile string `yaml:"password_file"`
 }
 
 // Secrets live in a separate root/craftbox-only file.
 type Secrets struct {
 	APPSK             string `yaml:"ap_psk"`
 	FallbackPSK       string `yaml:"fallback_psk"`
-	AdminPasswordHash string `yaml:"admin_password_hash"`
 	RCONPassword      string `yaml:"rcon_password"`
 }
 
@@ -145,7 +147,7 @@ func Default() Config {
 			OnlineMode:  true,
 		},
 		Backup:   Backup{Dir: "/srv/craftbox/backups", Keep: 20},
-		Web:      Web{Listen: ":80"},
+		Web:      Web{Listen: ":80", PasswordFile: "/var/lib/craftbox-web/admin.json"},
 		StateDir: "/var/lib/craftbox",
 	}
 }
@@ -203,6 +205,7 @@ func (c *Config) Validate() error {
 	for _, p := range []struct{ name, v string }{
 		{"minecraft.dir", c.Minecraft.Dir}, {"minecraft.compose_file", c.Minecraft.ComposeFile},
 		{"backup.dir", c.Backup.Dir}, {"state_dir", c.StateDir},
+		{"web.password_file", c.Web.PasswordFile},
 	} {
 		if !filepath.IsAbs(p.v) {
 			add(p.name, errors.New("must be an absolute path"))

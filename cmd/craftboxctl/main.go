@@ -25,6 +25,7 @@ Usage:
   craftboxctl config check [-config PATH]     validate the configuration file
   craftboxctl net ...                         network mode control (see 'craftboxctl net')
   craftboxctl mc ...                          Minecraft server, worlds, backups (see 'craftboxctl mc')
+  craftboxctl web passwd                      set the web dashboard admin password
   craftboxctl version
 `, version)
 }
@@ -44,6 +45,8 @@ func main() {
 		err = cmdNet(os.Args[2:])
 	case "mc":
 		err = cmdMC(os.Args[2:])
+	case "web":
+		err = cmdWeb(os.Args[2:])
 	case "version":
 		fmt.Println(version)
 	case "-h", "--help", "help":

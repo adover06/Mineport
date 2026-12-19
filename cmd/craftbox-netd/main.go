@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
 
 	"github.com/adover06/mineport/internal/config"
 	"github.com/adover06/mineport/internal/container"
@@ -31,6 +32,32 @@ type daemon struct {
 	ctl, plan *netctl.Controller
 	be        *nm.Backend
 	mc        netapi.Container
+	wifi      netapi.WifiInfo
+	run       execx.Runner
+	log       *slog.Logger
+}
+
+func (d *daemon) WifiInfo() netapi.WifiInfo { return d.wifi }
+
+// Power runs a fixed systemctl command two seconds after replying, so the
+// caller gets its answer before the box goes down.
+func (d *daemon) Power(op netapi.Op) error {
+	var verb string
+	switch op {
+	case netapi.OpReboot:
+		verb = "reboot"
+	case netapi.OpPoweroff:
+		verb = "poweroff"
+	default:
+		return fmt.Errorf("unknown power action %q", op)
+	}
+	d.log.Warn("power action requested", "action", verb)
+	time.AfterFunc(2*time.Second, func() {
+		if _, err := d.run.Run(context.Background(), execx.Cmd{Path: "/usr/bin/systemctl", Args: []string{verb}}); err != nil {
+			d.log.Error("power action failed", "action", verb, "err", err)
+		}
+	})
+	return nil
 }
 
 func (d *daemon) Minecraft() netapi.Container { return d.mc }
@@ -165,7 +192,13 @@ func run(log *slog.Logger, cfgPath, secPath, sock, group string, dryRun, noRecov
 	}
 	log.Info("listening", "socket", sock)
 	return netapi.Serve(ctx, l, &daemon{ctl: ctl, plan: plan, be: be,
-		mc: container.Compose{Run: runner, ComposeFile: cfg.Minecraft.ComposeFile}}, log)
+		mc: container.Compose{Run: runner, ComposeFile: cfg.Minecraft.ComposeFile},
+		wifi: netapi.WifiInfo{
+			APSSID: cfg.AP.SSID, APPSK: sec.APPSK, APAddress: cfg.AP.Address,
+			RecoverySSID: cfg.Fallback.SSID, RecoveryPSK: sec.FallbackPSK,
+			EthAddress: cfg.Ethernet.Address,
+		},
+		run: runner, log: log}, log)
 }
 
 func webPort(listen string) int {
