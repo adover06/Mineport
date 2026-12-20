@@ -100,3 +100,20 @@ when you're home. If the road trip Wi-Fi can't start, the recovery network
 ("CraftBox-Recovery") comes up instead, and the Ethernet port
 (http://10.42.0.1) works in every case. Set `auto_roadtrip: 0` to turn this
 off.
+
+## WireGuard after a power cut
+
+The NUC's clock battery may be flat, so after losing power the clock can be
+months behind. WireGuard servers ignore handshakes with old timestamps, and
+with a full tunnel the box then can't reach a time server either: the tunnel
+never comes back and the box has no Internet.
+
+Two fixes are installed when `/etc/wireguard/wg0.conf` exists:
+
+- `wg-quick@wg0` waits up to ~45 s for chrony to sync before starting.
+- `craftbox-wg-watchdog.timer` checks every 2 minutes; if the tunnel has had
+  no handshake for 3 minutes it stops the tunnel, lets chrony fix the clock
+  over the normal network, and starts it again (`journalctl -t craftbox-wg-watchdog`).
+
+Manual fix: `sudo date -u -s "YYYY-MM-DD HH:MM:SS"` then
+`sudo systemctl restart wg-quick@wg0`. Long term, replace the CR2032 battery.

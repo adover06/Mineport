@@ -214,6 +214,18 @@ systemctl enable --now avahi-daemon >/dev/null 2>&1 || true
 systemctl restart avahi-daemon || true
 ok "$HOSTNAME_WANT.local, Wi-Fi region $COUNTRY"
 
+# ------------------------------------------------------------------ wireguard (optional)
+if [ -f /etc/wireguard/wg0.conf ]; then
+  say "WireGuard recovery"
+  install -m 0755 "$HERE/deploy/wireguard/craftbox-wg-watchdog.sh" /usr/local/sbin/craftbox-wg-watchdog
+  install -m 0644 "$HERE/deploy/wireguard/craftbox-wg-watchdog.service" "$HERE/deploy/wireguard/craftbox-wg-watchdog.timer" /etc/systemd/system/
+  install -d /etc/systemd/system/wg-quick@wg0.service.d
+  install -m 0644 "$HERE/deploy/wireguard/wg-quick-timesync.conf" /etc/systemd/system/wg-quick@wg0.service.d/craftbox-timesync.conf
+  systemctl daemon-reload
+  systemctl enable --now craftbox-wg-watchdog.timer >/dev/null 2>&1
+  ok "tunnel waits for a correct clock at boot; watchdog re-syncs it if the tunnel stalls"
+fi
+
 # ------------------------------------------------------------------ start
 say "Starting"
 systemctl daemon-reload

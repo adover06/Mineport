@@ -1,0 +1,8 @@
+[Unit]
+Description=Recover WireGuard after clock loss (CraftBox)
+After=network-online.target chrony.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/craftbox-wg-watchdog wg0
+TimeoutStartSec=180
