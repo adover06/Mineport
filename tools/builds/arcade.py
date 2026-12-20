@@ -155,33 +155,38 @@ cb(-101, 107, -5, "tag @a[tag=cb_dropwin] remove cb_dropwin", "chain_command_blo
 
 # ------------------------------------------------------------------ 4. Parkour  (starts at 0,-93, heads north)
 fill(-3, 100, -96, 3, 100, -90, "minecraft:gold_block")
-x, y, z = 0, 100, -97
+# Gentle course: gaps of 1-2 blocks; a 2-block gap never goes up; the first
+# ten pads are 2x2. Each pad is (x, y, near_z, size); it extends north from near_z.
+prng = random.Random(42)
 pads = []
-for i in range(44):
-    dist = random.choice([2, 3, 3, 4])
-    dy = random.choice([0, 0, 1, -1]) if dist < 4 else random.choice([0, -1])
-    dx = random.choice([-1, 0, 0, 1]) if dist < 4 else 0
-    y = max(96, min(112, y + dy))
-    x = max(-10, min(10, x + dx))
-    z -= dist
-    pads.append((x, y, z))
+x, y, edge = 0, 100, -96                 # edge = far (north) row of the previous platform
+for i in range(40):
+    size = 2 if i < 10 else 1
+    dist = prng.choice([2, 2, 3])        # dist 2 = 1-block gap, 3 = 2-block gap
+    dy = prng.choice([0, 0, 1, -1]) if dist == 2 else prng.choice([0, -1])
+    dx = prng.choice([-1, 0, 1]) if dist == 2 else 0
+    y = max(96, min(110, y + dy))
+    x = max(-8, min(8, x + dx))
+    near = edge - dist
+    pads.append((x, y, near, size))
+    edge = near - size + 1
 colors_p = ["lime", "yellow", "orange", "cyan", "light_blue", "pink", "magenta", "white"]
-for i, (px, py, pz) in enumerate(pads):
-    if i % 9 == 8:                                     # checkpoint pad 3x3, pressure plate on a command block
-        fill(px - 1, py, pz - 1, px + 1, py, pz + 1, "minecraft:emerald_block")
-        cb(px, py, pz, f"spawnpoint @p {px} {py + 1} {pz}", "command_block", "down")
-        setb(px, py + 1, pz, "minecraft:light_weighted_pressure_plate")
+for i, (px, py, pz, size) in enumerate(pads):
+    if i % 9 == 8:                       # checkpoint: 3x3 emerald, plate on a command block
+        fill(px - 1, py, pz - 2, px + 1, py, pz, "minecraft:emerald_block")
+        cb(px, py, pz - 1, f"spawnpoint @p {px} {py + 1} {pz - 1}", "command_block", "down")
+        setb(px, py + 1, pz - 1, "minecraft:light_weighted_pressure_plate")
     else:
-        setb(px, py, pz, f"minecraft:{colors_p[i % len(colors_p)]}_concrete")
-fx, fy, fz = pads[-1]
-fz -= 3
+        fill(px, py, pz - size + 1, px + size - 1, py, pz, f"minecraft:{colors_p[i % len(colors_p)]}_concrete")
+lx, ly, lz, lsize = pads[-1]
+fx, fy, fz = lx, ly, lz - lsize - 3
 fill(fx - 2, fy, fz - 2, fx + 2, fy, fz + 2, "minecraft:diamond_block")
 cb(fx, fy, fz, TITLE("@p", "PARKOUR COMPLETE!", "green"), "command_block", "down")
 cb(fx, fy - 1, fz, "spawnpoint @p 0 101 -93", "chain_command_block", "down", auto=True)
 cb(fx, fy - 2, fz, "tp @p 0 101 -93 180 0", "chain_command_block", "down", auto=True)
 setb(fx, fy + 1, fz, "minecraft:heavy_weighted_pressure_plate")
 # falling off = instant respawn at the last checkpoint
-zmin = min(p[2] for p in pads) - 10
+zmin = fz - 10
 cb(-2, 99, -93, f"kill @a[x=-40,y=60,z={zmin},dx=80,dy=30,dz={-93 - zmin}]", "repeating_command_block", "up", auto=True)
 button_station(2, 101, -91, to_hub(), "minecraft:purple_wool", button_facing="north")
 
