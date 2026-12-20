@@ -654,7 +654,7 @@ const CMD_HELP = {
 // Ready-to-run commands, grouped. {p} is the chosen player, {p2} the other
 // online player. Game-rule names are the 26.x ones, checked on the server.
 const USEFUL_CMDS = [
-  ["Time and weather", [
+  ["Time and weather", "Day, night and rain.", [
     ["Make it day", "time set day"],
     ["Make it night", "time set night"],
     ["Always day (no night mobs)", "gamerule advance_time false"],
@@ -663,14 +663,14 @@ const USEFUL_CMDS = [
     ["Make it rain", "weather rain"],
     ["Stop weather changing", "gamerule advance_weather false"],
   ]],
-  ["Getting around", [
+  ["Getting around", "Teleport and find each other.", [
     ["Bring {p2} to {p}", "tp {p2} {p}"],
     ["Send {p} to {p2}", "tp {p} {p2}"],
     ["{p} back to their bed (respawn, keeps items)", "kill {p}"],
     ["Where is {p}?", "data get entity {p} Pos"],
     ["{p} to exact coordinates", "tp {p} X 100 Z"],
   ]],
-  ["Finding places (near {p})", [
+  ["Finding places", "Nearest structure to {p}. Answers come back as X, Z coordinates.", [
     ["Nearest village", "execute at {p} run locate structure #minecraft:village"],
     ["Stronghold", "execute at {p} run locate structure minecraft:stronghold"],
     ["Ruined portal (free obsidian)", "execute at {p} run locate structure #minecraft:ruined_portal"],
@@ -679,7 +679,7 @@ const USEFUL_CMDS = [
     ["Bastion (while in the Nether)", "execute at {p} run locate structure minecraft:bastion_remnant"],
     ["Nearest cherry grove", "execute at {p} run locate biome minecraft:cherry_grove"],
   ]],
-  ["Healing and effects", [
+  ["Healing and effects", "Help {p} survive.", [
     ["Heal fully", "effect give {p} minecraft:instant_health 1 10"],
     ["Fill hunger", "effect give {p} minecraft:saturation 1 20"],
     ["Fire resistance 10 min (Nether, lava)", "effect give {p} minecraft:fire_resistance 600"],
@@ -690,10 +690,7 @@ const USEFUL_CMDS = [
     ["Clear all effects", "effect clear {p}"],
     ["+10 XP levels (for enchanting)", "experience add {p} 10 levels"],
   ]],
-  ["Items", [
-    ["16 ender pearls", "give {p} minecraft:ender_pearl 16"],
-    ["7 blaze rods", "give {p} minecraft:blaze_rod 7"],
-    ["12 eyes of ender (big skip!)", "give {p} minecraft:ender_eye 12"],
+  ["Items", "Give {p} useful stuff.", [
     ["32 cooked beef", "give {p} minecraft:cooked_beef 32"],
     ["5 golden apples", "give {p} minecraft:golden_apple 5"],
     ["64 torches", "give {p} minecraft:torch 64"],
@@ -703,7 +700,12 @@ const USEFUL_CMDS = [
     ["Water bucket", "give {p} minecraft:water_bucket 1"],
     ["64 cobblestone", "give {p} minecraft:cobblestone 64"],
   ]],
-  ["World rules", [
+  ["Shortcuts (skip the grind)", "For when you're stuck or out of time.", [
+    ["16 ender pearls", "give {p} minecraft:ender_pearl 16"],
+    ["7 blaze rods", "give {p} minecraft:blaze_rod 7"],
+    ["12 eyes of ender", "give {p} minecraft:ender_eye 12"],
+  ]],
+  ["World rules", "How the world behaves for everyone.", [
     ["Keep items when you die", "gamerule keep_inventory true"],
     ["Creepers don't wreck blocks", "gamerule mob_griefing false"],
     ["No monsters at all (also stops endermen!)", "gamerule spawn_monsters false"],
@@ -714,7 +716,7 @@ const USEFUL_CMDS = [
     ["Kill all skeletons", "kill @e[type=#minecraft:skeletons]"],
     ["Kill all creepers", "kill @e[type=minecraft:creeper]"],
   ]],
-  ["Game mode and server", [
+  ["Game mode and server", "Modes, admin rights and info.", [
     ["Creative (testing only)", "gamemode creative {p}"],
     ["Survival", "gamemode survival {p}"],
     ["Spectator (fly through walls, look around)", "gamemode spectator {p}"],
@@ -805,13 +807,16 @@ async function renderMinecraft(main) {
       return c.replaceAll("{p2}", p2).replaceAll("{p}", p);
     };
     const useful = h("div");
-    const drawChips = () => fill(useful, USEFUL_CMDS.map(([group, items]) => h("div", { class: "cmd-group" },
-      h("h3", { text: sub(group) }),
-      h("div", { class: "cmd-chips" }, items.map(([label, c]) => {
-        const b = h("button", { type: "button", class: "chip", title: sub(c), text: sub(label) });
+    const drawChips = () => fill(useful, h("div", { class: "cmd-grid" }, USEFUL_CMDS.map(([group, blurb, items]) => h("section", { class: "cmd-card" },
+      h("h3", { text: group }),
+      h("p", { class: "muted small", text: sub(blurb) }),
+      h("ul", { class: "cmd-items" }, items.map(([label, c]) => {
+        const b = h("button", { type: "button", class: "cmd-item", title: sub(c) },
+          h("span", { class: "cmd-label", text: sub(label) }),
+          h("code", { class: "cmd-text", text: sub(c) }));
         b.onclick = () => useCmd(sub(c));
-        return b;
-      })))));
+        return h("li", {}, b);
+      }))))));
     drawChips();
     try { cmds = (await api("GET", "/api/mc/commands")).commands; } catch (e) { cmds = null; }
     if (cmds && !cmds.length) cmds = null;

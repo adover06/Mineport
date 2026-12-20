@@ -324,3 +324,17 @@ a.btn.primary-link { background: var(--moss-deep); border-color: var(--moss); co
 .cmd-head { display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
 .cmd-head .link { font-family: var(--mono); font-weight: 700; }
 .cmd-usage { display: block; white-space: pre-wrap; word-break: break-word; color: var(--ink-2); font-size: .8rem; margin-top: .25rem; }
+
+.cmd-grid { display: grid; gap: .9rem; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); margin-top: .9rem; }
+.cmd-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .9rem 1rem; }
+.cmd-card h3 { font-size: 1rem; color: var(--ink); margin: 0; }
+.cmd-card > p { margin: .2rem 0 .6rem; }
+.cmd-items { list-style: none; margin: 0; padding: 0; }
+.cmd-items li + li { border-top: 1px solid var(--line); }
+.cmd-item {
+  display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; width: 100%;
+  background: none; border: 0; border-radius: 6px; padding: .45rem .5rem; min-height: 0; text-align: left;
+}
+.cmd-item:hover { background: var(--panel-2); border: 0; }
+.cmd-label { font-weight: 600; }
+.cmd-text { color: var(--ink-2); font-size: .75rem; word-break: break-all; }
