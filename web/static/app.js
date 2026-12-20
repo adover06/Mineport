@@ -794,6 +794,9 @@ async function renderMinecraft(main) {
   const useCmd = (cmd) => { input.value = cmd; input.focus(); input.setSelectionRange(cmd.length, cmd.length); input.scrollIntoView({ block: "center", behavior: "smooth" }); };
   const refBox = h("div");
   const playerPick = h("select", { "aria-label": "Player for commands" });
+  // Second player for two-person commands (teleport to/from). With three or
+  // more online you choose exactly who; it never matches the first pick.
+  const otherPick = h("select", { "aria-label": "Other player for two-person commands" });
   const drawRef = async () => {
     let st = null, cmds = null;
     try { st = await api("GET", "/api/mc"); } catch { /* ignore */ }
@@ -801,9 +804,16 @@ async function renderMinecraft(main) {
     const prev = playerPick.value;
     fill(playerPick, players.length ? players.map((p) => h("option", { value: p, text: p })) : h("option", { value: "PLAYER", text: "(nobody online)" }));
     if (players.includes(prev)) playerPick.value = prev;
+    const fillOther = () => {
+      const prevOther = otherPick.value;
+      const others = players.filter((x) => x !== playerPick.value);
+      fill(otherPick, others.length ? others.map((x) => h("option", { value: x, text: x })) : h("option", { value: "OTHER", text: "(nobody else online)" }));
+      if (others.includes(prevOther)) otherPick.value = prevOther;
+    };
+    fillOther();
     const sub = (c) => {
       const p = playerPick.value || "PLAYER";
-      const p2 = players.find((x) => x !== p) || p;
+      const p2 = otherPick.value || "OTHER";
       return c.replaceAll("{p2}", p2).replaceAll("{p}", p);
     };
     const useful = h("div");
@@ -834,9 +844,12 @@ async function renderMinecraft(main) {
       }));
     };
     filter.oninput = drawList;
-    playerPick.onchange = drawChips;
+    playerPick.onchange = () => { fillOther(); drawChips(); };
+    otherPick.onchange = drawChips;
     fill(refBox,
-      h("div", { class: "row" }, h("span", { class: "muted", text: "Quick commands for" }), playerPick),
+      h("div", { class: "row" }, h("span", { class: "muted", text: "Quick commands for" }), playerPick,
+        h("span", { class: "muted", text: "and" }), otherPick,
+        h("span", { class: "muted small", text: "(the second player is only used by two-person commands like teleporting)" })),
       useful,
       h("details", { class: "kit" }, h("summary", { text: cmds ? `All ${cmds.length} commands on this server, with usage` : "All commands (start the server to load them)" }),
         cmds ? [filter, list] : null));
