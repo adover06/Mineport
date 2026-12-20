@@ -127,14 +127,18 @@ DX1, DX2, DZ1, DZ2 = -103, -97, -3, 3          # inside of the shaft
 ring(DX1 - 1, DZ1 - 1, DX2 + 1, DZ2 + 1, 108, 250, "minecraft:light_blue_stained_glass")
 fill(DX1, 108, DZ1, DX2, 109, DZ2, "minecraft:stone_bricks")
 fill(DX1, 110, DZ1, DX2, 110, DZ2, "minecraft:smooth_stone")
-fill(-101, 110, -1, -100, 110, 0, "minecraft:water")                      # the 2x2 target
+fill(-101, 110, -1, -99, 110, 1, "minecraft:water")                       # the 3x3 target
 colors = ["red", "orange", "yellow", "lime", "cyan", "blue", "purple", "magenta", "pink"]
-for i, y in enumerate(range(236, 122, -13)):
+# 5 floors, 25 blocks apart; each has a 3x3 hole at most 2 blocks off the one above
+# and a smaller 2x2 decoy hole elsewhere.
+DROPPER_LAYERS = [
+    (225, (-100, 0), (-102, 2)), (200, (-101, -1), (-98, 2)), (175, (-99, 1), (-102, -2)),
+    (150, (-100, -1), (-98, 2)), (125, (-101, 1), (-98, -2)),
+]
+for i, (y, (hx, hz), (dx2, dz2)) in enumerate(DROPPER_LAYERS):
     fill(DX1, y, DZ1, DX2, y, DZ2, f"minecraft:{colors[i % len(colors)]}_concrete")
-    holes = random.randint(2, 3)
-    for _ in range(holes):
-        hx = random.randint(DX1, DX2 - 1); hz = random.randint(DZ1, DZ2 - 1)
-        fill(hx, y, hz, hx + 1, y, hz + 1, "minecraft:air")
+    fill(hx - 1, y, hz - 1, hx + 1, y, hz + 1, "minecraft:air")
+    fill(dx2, y, dz2, dx2 + 1, y, dz2 + 1, "minecraft:air") if DX1 <= dx2 + 1 <= DX2 and DZ1 <= dz2 + 1 <= DZ2 else None
 # jump-off ledge at the top
 fill(DX1 - 1, 251, DZ1 - 5, DX2 + 1, 251, DZ1 - 2, "minecraft:quartz_block")
 ring(DX1 - 1, DZ1 - 5, DX2 + 1, DZ1 - 2, 252, 252, "minecraft:glass")
