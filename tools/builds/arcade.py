@@ -144,6 +144,7 @@ fill(DX1 - 1, 251, DZ1 - 5, DX2 + 1, 251, DZ1 - 2, "minecraft:quartz_block")
 ring(DX1 - 1, DZ1 - 5, DX2 + 1, DZ1 - 2, 252, 252, "minecraft:glass")
 fill(DX1, 252, DZ1 - 2, DX2, 252, DZ1 - 2, "minecraft:air")                # open toward the shaft
 setb(-100, 251, -7, "minecraft:sea_lantern")
+button_station(-96, 252, -7, to_hub(), "minecraft:purple_wool", button_facing="west")   # back to hub
 # win detection at the bottom
 DROP_VOL = f"@a[x={DX1},y=110,z={DZ1},dx=6,dy=2,dz=6]"
 cb(-104, 107, -5, f"execute as {DROP_VOL} at @s if block ~ ~ ~ minecraft:water run tag @s add cb_dropwin",
