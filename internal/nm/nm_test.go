@@ -3,6 +3,7 @@ package nm
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -286,6 +287,39 @@ func TestTrustedNetworkAllowsAdmin(t *testing.T) {
 		}
 		if strings.Contains(first, "allow_on_upstream") {
 			t.Fatalf("%s: admin opened before connecting:\n%s", tc.ssid, first)
+		}
+	}
+}
+
+func TestScanInAPModeUsesCacheAndHidesOwnNetworks(t *testing.T) {
+	b, f := newBackend()
+	b.OwnSSIDs = []string{"CraftBox", "CraftBox-Recovery"}
+	b.ScanCachePath = filepath.Join(t.TempDir(), "scan.json")
+	// Client mode: a real scan, own AP filtered out, result remembered.
+	f.On(nm+"-t -f GENERAL.STATE,GENERAL.CONNECTION,IP4.ADDRESS device show wlp1s0",
+		"GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:home\nIP4.ADDRESS[1]:192.168.2.20/24\n", nil)
+	f.On(nm+"-t -f 802-11-wireless.mode,802-11-wireless.ssid connection show id home",
+		"802-11-wireless.mode:infrastructure\n802-11-wireless.ssid:Home\n", nil)
+	f.On(nm+"-t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list", "*:Home:80:WPA2\n :CraftBox:99:WPA2\n :Cafe:40:\n", nil)
+	got, err := b.Scan(context.Background())
+	if err != nil || len(got) != 2 || got[0].SSID != "Home" || got[1].SSID != "Cafe" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// AP mode: no rescan, cached list returned and marked.
+	b2, f2 := newBackend()
+	b2.OwnSSIDs = b.OwnSSIDs
+	b2.ScanCachePath = b.ScanCachePath
+	f2.On(nm+"-t -f GENERAL.STATE,GENERAL.CONNECTION,IP4.ADDRESS device show wlp1s0",
+		"GENERAL.STATE:100 (connected)\nGENERAL.CONNECTION:craftbox-ap\nIP4.ADDRESS[1]:10.42.1.1/24\n", nil)
+	f2.On(nm+"-t -f 802-11-wireless.mode,802-11-wireless.ssid connection show id craftbox-ap",
+		"802-11-wireless.mode:ap\n802-11-wireless.ssid:CraftBox\n", nil)
+	got, err = b2.Scan(context.Background())
+	if err != nil || len(got) != 2 || !got[0].Cached || got[0].InUse {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, l := range f2.Lines() {
+		if strings.Contains(l, "wifi list") {
+			t.Fatal("scanned while in AP mode:", l)
 		}
 	}
 }

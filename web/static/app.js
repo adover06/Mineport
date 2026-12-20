@@ -1185,9 +1185,17 @@ async function renderNetwork(main) {
         fill(nets, ...r.networks.filter((x) => x.ssid).map((x) => {
           const pick = h("button", { type: "button", text: "Use" });
           pick.onclick = () => { ssid.value = choice.ssid = x.ssid; syncTrust(); psk.focus(); };
-          return h("li", {}, h("span", {}, x.ssid, " ", h("span", { class: "signal", text: `${x.signal}%${x.security ? "" : " · open"}` })), pick);
+          const info = x.cached ? `seen earlier${x.security ? "" : " · open"}` : `${x.signal}%${x.security ? "" : " · open"}`;
+          return h("li", {}, h("span", {}, x.ssid, " ", h("span", { class: "signal", text: info })), pick);
         }));
-        if (!r.networks.length) fill(nets, h("li", { class: "muted", text: "No networks found." }));
+        const apMode = n.wifi.state === "ap";
+        if (!r.networks.length) {
+          fill(nets, h("li", { class: "muted", text: apMode
+            ? "CraftBox can't scan while it's broadcasting its own Wi-Fi, and it hasn't seen any networks yet. Type the network name below."
+            : "No networks found." }));
+        } else if (apMode) {
+          nets.prepend(h("li", { class: "muted small", text: "CraftBox can't scan while it's broadcasting its own Wi-Fi, so these are networks it saw earlier. You can also type a name below." }));
+        }
       };
       parts.push(
         h("div", { class: "row" }, scan), nets,

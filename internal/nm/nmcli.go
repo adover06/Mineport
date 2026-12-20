@@ -165,6 +165,9 @@ type ScanResult struct {
 	Signal   int    `json:"signal"`
 	Security string `json:"security"`
 	InUse    bool   `json:"in_use"`
+	// Cached: remembered from an earlier scan (the radio can't scan while
+	// it is CraftBox's own access point).
+	Cached bool `json:"cached,omitempty"`
 }
 
 func parseScan(out []byte) []ScanResult {

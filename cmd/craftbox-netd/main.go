@@ -137,9 +137,11 @@ func run(log *slog.Logger, cfgPath, secPath, sock, group string, dryRun, noRecov
 	}
 	trusted := &trust.Store{Path: filepath.Join(cfg.StateDir, "trusted-networks.json")}
 	be := &nm.Backend{
-		Trusted:  trusted.Trusted,
-		Run:      runner,
-		Firewall: &firewall.Firewall{Run: runner},
+		Trusted:       trusted.Trusted,
+		OwnSSIDs:      []string{cfg.AP.SSID, cfg.Fallback.SSID},
+		ScanCachePath: filepath.Join(cfg.StateDir, "scan-cache.json"),
+		Run:           runner,
+		Firewall:      &firewall.Firewall{Run: runner},
 		FirewallBase: firewall.Policy{
 			ExtraTrusted:        cfg.Management.TrustedInterfaces,
 			SSHPort:             22,

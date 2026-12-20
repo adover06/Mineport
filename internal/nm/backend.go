@@ -2,10 +2,14 @@ package nm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/adover06/mineport/internal/execx"
 	"github.com/adover06/mineport/internal/firewall"
@@ -26,10 +30,19 @@ type Backend struct {
 	// networks; on those the dashboard and SSH are allowed from the LAN.
 	// Nil means no upstream network is trusted.
 	Trusted func(ssid string) bool
+	// OwnSSIDs are CraftBox's own networks (AP and recovery); they are
+	// never offered as networks to join.
+	OwnSSIDs []string
+	// ScanCachePath remembers the last real scan so it can be shown while
+	// the radio is busy being an access point. Empty: memory only.
+	ScanCachePath string
 
 	mu      sync.Mutex
 	wifiAs  firewall.WifiRole
 	sharing bool
+
+	scanMu    sync.Mutex
+	scanCache []ScanResult
 }
 
 func (b *Backend) cli() nmcli { return nmcli{r: b.Run} }
@@ -357,12 +370,65 @@ func (b *Backend) ApplyCurrentFirewall(ctx context.Context) error {
 }
 
 // Scan lists nearby networks.
+// ScanTimeout bounds a live Wi-Fi scan.
+const ScanTimeout = 20 * time.Second
+
+// Scan lists nearby networks. A single radio can't scan while it is
+// hosting CraftBox's access point, so in AP mode this returns the networks
+// remembered from the last real scan, marked Cached, instead of hanging.
 func (b *Backend) Scan(ctx context.Context) ([]ScanResult, error) {
-	out, err := b.cli().run(ctx, "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "ifname", b.WifiDev, "--rescan", "yes")
+	if b.currentRole(ctx) == firewall.WifiRoleAP {
+		return b.cachedScan(), nil
+	}
+	sctx, cancel := context.WithTimeout(ctx, ScanTimeout)
+	defer cancel()
+	out, err := b.cli().run(sctx, "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list", "ifname", b.WifiDev, "--rescan", "yes")
 	if err != nil {
+		if c := b.cachedScan(); len(c) > 0 {
+			return c, nil
+		}
 		return nil, err
 	}
-	return parseScan(out), nil
+	res := b.withoutOwn(parseScan(out))
+	b.saveScan(res)
+	return res, nil
+}
+
+func (b *Backend) withoutOwn(rs []ScanResult) []ScanResult {
+	out := rs[:0:0]
+	for _, r := range rs {
+		if !slices.Contains(b.OwnSSIDs, r.SSID) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (b *Backend) saveScan(rs []ScanResult) {
+	b.scanMu.Lock()
+	defer b.scanMu.Unlock()
+	b.scanCache = slices.Clone(rs)
+	if b.ScanCachePath != "" {
+		if data, err := json.Marshal(rs); err == nil {
+			os.WriteFile(b.ScanCachePath, data, 0o600)
+		}
+	}
+}
+
+func (b *Backend) cachedScan() []ScanResult {
+	b.scanMu.Lock()
+	defer b.scanMu.Unlock()
+	if b.scanCache == nil && b.ScanCachePath != "" {
+		if data, err := os.ReadFile(b.ScanCachePath); err == nil {
+			json.Unmarshal(data, &b.scanCache)
+		}
+	}
+	out := make([]ScanResult, 0, len(b.scanCache))
+	for _, r := range b.scanCache {
+		r.Cached, r.InUse = true, false
+		out = append(out, r)
+	}
+	return b.withoutOwn(out)
 }
 
 // Forget deletes the saved profile for a client SSID.
