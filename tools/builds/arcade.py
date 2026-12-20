@@ -67,7 +67,7 @@ GAMES = [
     ("pvp",      8, "minecraft:orange_wool", (-122, 101, -100)),
 ]
 for name, x, label, (dx, dy, dz) in GAMES:
-    spawn = f"spawnpoint @p {dx} {dy} {dz}" if name == "parkour" else "spawnpoint @p 0 101 0"
+    spawn = f"spawnpoint @p {dx} {dy} {dz}"   # die in this game -> respawn at its lobby
     button_station(x, 101, -10, [spawn, f"tp @p {dx} {dy} {dz} 180 0" if name == "parkour" else f"tp @p {dx} {dy} {dz}"], label)
 
 # ------------------------------------------------------------------ 1. Spleef  (centre 100,0)
@@ -81,7 +81,7 @@ fill(SX1, 100, SZ1, SX2, 100, SZ2, "minecraft:snow_block")
 fill(116, 100, -4, 123, 100, 4, "minecraft:polished_andesite")
 ring(116, -4, 123, 4, 101, 102, "minecraft:glass")
 fill(116, 96, -4, 123, 99, 4, "minecraft:stone_bricks")
-SPLEEF_LOBBY = "@a[x=116,y=100,z=-4,dx=7,dy=4,dz=8]"
+SPLEEF_LOBBY = "@a[x=86,y=90,z=-14,dx=38,dy=16,dz=28]"   # arena + lobby
 shovel = 'minecraft:diamond_shovel[minecraft:unbreakable={},minecraft:enchantments={"minecraft:efficiency":5}]'
 button_station(120, 101, -3, [
     f"fill {SX1} 100 {SZ1} {SX2} 100 {SZ2} minecraft:snow_block",
@@ -111,7 +111,7 @@ for cmd in vanish_floors():
 fill(-4, 100, 116, 4, 100, 123, "minecraft:polished_andesite")
 ring(-4, 116, 4, 123, 101, 102, "minecraft:glass")
 fill(-4, 92, 116, 4, 99, 123, "minecraft:stone_bricks")
-VANISH_LOBBY = "@a[x=-4,y=100,z=116,dx=8,dy=4,dz=7]"
+VANISH_LOBBY = "@a[x=-14,y=80,z=86,dx=28,dy=26,dz=38]"   # arena + lobby
 button_station(-3, 101, 120, vanish_floors() + [
     "kill @e[type=minecraft:falling_block]",
     TITLE(VANISH_LOBBY, "KEEP MOVING!", "red"),
@@ -145,7 +145,7 @@ DROP_VOL = f"@a[x={DX1},y=110,z={DZ1},dx=6,dy=2,dz=6]"
 cb(-104, 107, -5, f"execute as {DROP_VOL} at @s if block ~ ~ ~ minecraft:water run tag @s add cb_dropwin",
    "repeating_command_block", "east", auto=True)
 cb(-103, 107, -5, TITLE("@a[tag=cb_dropwin]", "YOU MADE IT!", "gold"), "chain_command_block", "east", auto=True)
-cb(-102, 107, -5, "tp @a[tag=cb_dropwin] 0 101 0", "chain_command_block", "east", auto=True)
+cb(-102, 107, -5, "tp @a[tag=cb_dropwin] -100 252 -7", "chain_command_block", "east", auto=True)
 cb(-101, 107, -5, "tag @a[tag=cb_dropwin] remove cb_dropwin", "chain_command_block", "east", auto=True)
 
 # ------------------------------------------------------------------ 4. Parkour  (starts at 0,-93, heads north)
@@ -172,8 +172,8 @@ fx, fy, fz = pads[-1]
 fz -= 3
 fill(fx - 2, fy, fz - 2, fx + 2, fy, fz + 2, "minecraft:diamond_block")
 cb(fx, fy, fz, TITLE("@p", "PARKOUR COMPLETE!", "green"), "command_block", "down")
-cb(fx, fy - 1, fz, "spawnpoint @p 0 101 0", "chain_command_block", "down", auto=True)
-cb(fx, fy - 2, fz, "tp @p 0 101 0", "chain_command_block", "down", auto=True)
+cb(fx, fy - 1, fz, "spawnpoint @p 0 101 -93", "chain_command_block", "down", auto=True)
+cb(fx, fy - 2, fz, "tp @p 0 101 -93 180 0", "chain_command_block", "down", auto=True)
 setb(fx, fy + 1, fz, "minecraft:heavy_weighted_pressure_plate")
 # falling off = instant respawn at the last checkpoint
 zmin = min(p[2] for p in pads) - 10
@@ -196,7 +196,7 @@ for (lx, lz) in [(PX1 + 2, PZ1 + 2), (PX2 - 2, PZ1 + 2), (PX1 + 2, PZ2 - 2), (PX
 fill(-126, 100, -104, -119, 100, -96, "minecraft:polished_andesite")
 ring(-126, -104, -119, -96, 101, 102, "minecraft:glass")
 fill(-126, 92, -104, -119, 99, -96, "minecraft:stone_bricks")
-PVP_LOBBY = "@a[x=-126,y=100,z=-104,dx=7,dy=4,dz=8]"
+PVP_LOBBY = "@a[x=-127,y=99,z=-117,dx=44,dy=10,dz=34]"   # arena + lobby
 kit = [
     f"clear {PVP_LOBBY}",
     f"item replace entity {PVP_LOBBY} armor.head with minecraft:iron_helmet",
