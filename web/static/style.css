@@ -315,7 +315,8 @@ select option { background: var(--panel); }
 a.btn.primary-link { background: var(--moss-deep); border-color: var(--moss); color: #fff; }
 
 /* ---------- command reference ---------- */
-.cmd-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 1rem; }
+.cmd-group h3 { font-size: .9rem; color: var(--ink-2); margin: 1rem 0 0; }
+.cmd-chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0 .5rem; }
 .chip { min-height: 34px; padding: .3rem .7rem; font-size: .88rem; border-radius: 999px; }
 .cmd-list { margin-top: .75rem; max-height: 32rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
 .cmd { padding: .55rem .8rem; border-bottom: 1px solid var(--line); }

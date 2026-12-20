@@ -651,25 +651,78 @@ const CMD_HELP = {
   whitelist: "Who may join when the whitelist is on.",
 };
 
-// Ready-to-run commands for the road trip. {p} becomes the chosen player.
+// Ready-to-run commands, grouped. {p} is the chosen player, {p2} the other
+// online player. Game-rule names are the 26.x ones, checked on the server.
 const USEFUL_CMDS = [
-  ["Make it day", "time set day"],
-  ["Always day (no night mobs)", "gamerule advance_time false"],
-  ["Day and night again", "gamerule advance_time true"],
-  ["Clear weather", "weather clear"],
-  ["Keep items when you die", "gamerule keep_inventory true"],
-  ["Remove all zombies nearby", "kill @e[type=minecraft:zombie]"],
-  ["Remove all skeletons nearby", "kill @e[type=#minecraft:skeletons]"],
-  ["Bring a player to another", "tp {p} {p2}"],
-  ["Heal a player fully", "effect give {p} minecraft:instant_health 1 10"],
-  ["Night vision for 10 min", "effect give {p} minecraft:night_vision 600"],
-  ["Give a player 16 ender pearls", "give {p} minecraft:ender_pearl 16"],
-  ["Give 64 torches", "give {p} minecraft:torch 64"],
-  ["Creative mode (testing only)", "gamemode creative {p}"],
-  ["Back to survival", "gamemode survival {p}"],
-  ["Let a player use commands in game", "op {p}"],
-  ["Show the world seed", "seed"],
-  ["Say something to everyone", "say Dinner stop in 10 minutes!"],
+  ["Time and weather", [
+    ["Make it day", "time set day"],
+    ["Make it night", "time set night"],
+    ["Always day (no night mobs)", "gamerule advance_time false"],
+    ["Day and night again", "gamerule advance_time true"],
+    ["Clear weather", "weather clear"],
+    ["Make it rain", "weather rain"],
+    ["Stop weather changing", "gamerule advance_weather false"],
+  ]],
+  ["Getting around", [
+    ["Bring {p2} to {p}", "tp {p2} {p}"],
+    ["Send {p} to {p2}", "tp {p} {p2}"],
+    ["{p} back to their bed (respawn, keeps items)", "kill {p}"],
+    ["Where is {p}?", "data get entity {p} Pos"],
+    ["{p} to exact coordinates", "tp {p} X 100 Z"],
+  ]],
+  ["Finding places (near {p})", [
+    ["Nearest village", "execute at {p} run locate structure #minecraft:village"],
+    ["Stronghold", "execute at {p} run locate structure minecraft:stronghold"],
+    ["Ruined portal (free obsidian)", "execute at {p} run locate structure #minecraft:ruined_portal"],
+    ["Mineshaft", "execute at {p} run locate structure #minecraft:mineshaft"],
+    ["Nether fortress (while in the Nether)", "execute at {p} run locate structure minecraft:fortress"],
+    ["Bastion (while in the Nether)", "execute at {p} run locate structure minecraft:bastion_remnant"],
+    ["Nearest cherry grove", "execute at {p} run locate biome minecraft:cherry_grove"],
+  ]],
+  ["Healing and effects", [
+    ["Heal fully", "effect give {p} minecraft:instant_health 1 10"],
+    ["Fill hunger", "effect give {p} minecraft:saturation 1 20"],
+    ["Fire resistance 10 min (Nether, lava)", "effect give {p} minecraft:fire_resistance 600"],
+    ["Night vision 10 min (caves)", "effect give {p} minecraft:night_vision 600"],
+    ["Speed 5 min", "effect give {p} minecraft:speed 300 1"],
+    ["Water breathing 10 min", "effect give {p} minecraft:water_breathing 600"],
+    ["Slow falling 2 min", "effect give {p} minecraft:slow_falling 120"],
+    ["Clear all effects", "effect clear {p}"],
+    ["+10 XP levels (for enchanting)", "experience add {p} 10 levels"],
+  ]],
+  ["Items", [
+    ["16 ender pearls", "give {p} minecraft:ender_pearl 16"],
+    ["7 blaze rods", "give {p} minecraft:blaze_rod 7"],
+    ["12 eyes of ender (big skip!)", "give {p} minecraft:ender_eye 12"],
+    ["32 cooked beef", "give {p} minecraft:cooked_beef 32"],
+    ["5 golden apples", "give {p} minecraft:golden_apple 5"],
+    ["64 torches", "give {p} minecraft:torch 64"],
+    ["32 iron ingots", "give {p} minecraft:iron_ingot 32"],
+    ["A bed", "give {p} minecraft:red_bed 1"],
+    ["64 arrows", "give {p} minecraft:arrow 64"],
+    ["Water bucket", "give {p} minecraft:water_bucket 1"],
+    ["64 cobblestone", "give {p} minecraft:cobblestone 64"],
+  ]],
+  ["World rules", [
+    ["Keep items when you die", "gamerule keep_inventory true"],
+    ["Creepers don't wreck blocks", "gamerule mob_griefing false"],
+    ["No monsters at all (also stops endermen!)", "gamerule spawn_monsters false"],
+    ["Monsters back", "gamerule spawn_monsters true"],
+    ["No fall damage", "gamerule fall_damage false"],
+    ["One sleeper skips the night", "gamerule players_sleeping_percentage 1"],
+    ["Kill all zombies", "kill @e[type=minecraft:zombie]"],
+    ["Kill all skeletons", "kill @e[type=#minecraft:skeletons]"],
+    ["Kill all creepers", "kill @e[type=minecraft:creeper]"],
+  ]],
+  ["Game mode and server", [
+    ["Creative (testing only)", "gamemode creative {p}"],
+    ["Survival", "gamemode survival {p}"],
+    ["Spectator (fly through walls, look around)", "gamemode spectator {p}"],
+    ["Let {p} use commands in game", "op {p}"],
+    ["Show the world seed", "seed"],
+    ["Who's online", "list"],
+    ["Say something to everyone", "say Dinner stop in 10 minutes!"],
+  ]],
 ];
 
 // ---------------------------------------------------------------- minecraft
@@ -743,17 +796,23 @@ async function renderMinecraft(main) {
     let st = null, cmds = null;
     try { st = await api("GET", "/api/mc"); } catch { /* ignore */ }
     const players = (st && st.players) || [];
+    const prev = playerPick.value;
     fill(playerPick, players.length ? players.map((p) => h("option", { value: p, text: p })) : h("option", { value: "PLAYER", text: "(nobody online)" }));
+    if (players.includes(prev)) playerPick.value = prev;
     const sub = (c) => {
       const p = playerPick.value || "PLAYER";
       const p2 = players.find((x) => x !== p) || p;
       return c.replaceAll("{p2}", p2).replaceAll("{p}", p);
     };
-    const useful = h("div", { class: "cmd-chips" }, USEFUL_CMDS.map(([label, c]) => {
-      const b = h("button", { type: "button", class: "chip", title: c, text: label });
-      b.onclick = () => useCmd(sub(c));
-      return b;
-    }));
+    const useful = h("div");
+    const drawChips = () => fill(useful, USEFUL_CMDS.map(([group, items]) => h("div", { class: "cmd-group" },
+      h("h3", { text: sub(group) }),
+      h("div", { class: "cmd-chips" }, items.map(([label, c]) => {
+        const b = h("button", { type: "button", class: "chip", title: sub(c), text: sub(label) });
+        b.onclick = () => useCmd(sub(c));
+        return b;
+      })))));
+    drawChips();
     try { cmds = (await api("GET", "/api/mc/commands")).commands; } catch (e) { cmds = null; }
     if (cmds && !cmds.length) cmds = null;
     const filter = h("input", { type: "text", placeholder: "Filter commands (e.g. time, give, gamerule)", "aria-label": "Filter commands" });
@@ -770,6 +829,7 @@ async function renderMinecraft(main) {
       }));
     };
     filter.oninput = drawList;
+    playerPick.onchange = drawChips;
     fill(refBox,
       h("div", { class: "row" }, h("span", { class: "muted", text: "Quick commands for" }), playerPick),
       useful,
