@@ -59,16 +59,16 @@ for x in (-8, -4, 4, 8):
 ring(-12, -12, 12, 12, 101, 103, "minecraft:glass")
 fill(-12, 96, -12, 12, 99, 12, "minecraft:stone_bricks")          # thickness so chains have room
 GAMES = [
-    # x on the hub's north row, label block, destination, spawnpoint for the trip
-    ("spleef",  -8, "minecraft:white_wool",  (119, 101, 0)),
-    ("vanish",  -4, "minecraft:red_wool",    (0, 101, 119)),
-    ("dropper",  0, "minecraft:blue_wool",   (-100, 252, -7)),
-    ("parkour",  4, "minecraft:yellow_wool", (0, 101, -93)),
-    ("pvp",      8, "minecraft:orange_wool", (-122, 101, -100)),
+    # x on the hub's north row, label block, destination, yaw facing the game
+    ("spleef",  -8, "minecraft:white_wool",  (119, 101, 0), 90),
+    ("vanish",  -4, "minecraft:red_wool",    (0, 101, 119), 180),
+    ("dropper",  0, "minecraft:blue_wool",   (-100, 252, -7), 0),
+    ("parkour",  4, "minecraft:yellow_wool", (0, 101, -93), 180),
+    ("pvp",      8, "minecraft:orange_wool", (-122, 101, -100), -90),
 ]
-for name, x, label, (dx, dy, dz) in GAMES:
-    spawn = f"spawnpoint @p {dx} {dy} {dz}"   # die in this game -> respawn at its lobby
-    button_station(x, 101, -10, [spawn, f"tp @p {dx} {dy} {dz} 180 0" if name == "parkour" else f"tp @p {dx} {dy} {dz}"], label)
+for name, x, label, (dx, dy, dz), yaw in GAMES:
+    # die in this game -> respawn at its lobby, facing the game
+    button_station(x, 101, -10, [f"spawnpoint @p {dx} {dy} {dz} {yaw} 0", f"tp @p {dx} {dy} {dz} {yaw} 0"], label)
 
 # ------------------------------------------------------------------ 1. Spleef  (centre 100,0)
 SX1, SX2, SZ1, SZ2 = 88, 112, -12, 12
@@ -150,7 +150,7 @@ DROP_VOL = f"@a[x={DX1},y=110,z={DZ1},dx=6,dy=2,dz=6]"
 cb(-104, 107, -5, f"execute as {DROP_VOL} at @s if block ~ ~ ~ minecraft:water run tag @s add cb_dropwin",
    "repeating_command_block", "east", auto=True)
 cb(-103, 107, -5, TITLE("@a[tag=cb_dropwin]", "YOU MADE IT!", "gold"), "chain_command_block", "east", auto=True)
-cb(-102, 107, -5, "tp @a[tag=cb_dropwin] -100 252 -7", "chain_command_block", "east", auto=True)
+cb(-102, 107, -5, "tp @a[tag=cb_dropwin] -100 252 -7 0 0", "chain_command_block", "east", auto=True)
 cb(-101, 107, -5, "tag @a[tag=cb_dropwin] remove cb_dropwin", "chain_command_block", "east", auto=True)
 
 # ------------------------------------------------------------------ 4. Parkour  (starts at 0,-93, heads north)
@@ -174,7 +174,7 @@ colors_p = ["lime", "yellow", "orange", "cyan", "light_blue", "pink", "magenta",
 for i, (px, py, pz, size) in enumerate(pads):
     if i % 9 == 8:                       # checkpoint: 3x3 emerald, plate on a command block
         fill(px - 1, py, pz - 2, px + 1, py, pz, "minecraft:emerald_block")
-        cb(px, py, pz - 1, f"spawnpoint @p {px} {py + 1} {pz - 1}", "command_block", "down")
+        cb(px, py, pz - 1, f"spawnpoint @p {px} {py + 1} {pz - 1} 180 0", "command_block", "down")   # face the course
         setb(px, py + 1, pz - 1, "minecraft:light_weighted_pressure_plate")
     else:
         fill(px, py, pz - size + 1, px + size - 1, py, pz, f"minecraft:{colors_p[i % len(colors_p)]}_concrete")
@@ -182,7 +182,7 @@ lx, ly, lz, lsize = pads[-1]
 fx, fy, fz = lx, ly, lz - lsize - 3
 fill(fx - 2, fy, fz - 2, fx + 2, fy, fz + 2, "minecraft:diamond_block")
 cb(fx, fy, fz, TITLE("@p", "PARKOUR COMPLETE!", "green"), "command_block", "down")
-cb(fx, fy - 1, fz, "spawnpoint @p 0 101 -93", "chain_command_block", "down", auto=True)
+cb(fx, fy - 1, fz, "spawnpoint @p 0 101 -93 180 0", "chain_command_block", "down", auto=True)
 cb(fx, fy - 2, fz, "tp @p 0 101 -93 180 0", "chain_command_block", "down", auto=True)
 setb(fx, fy + 1, fz, "minecraft:heavy_weighted_pressure_plate")
 # falling off = instant respawn at the last checkpoint
